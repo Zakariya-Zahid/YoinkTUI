@@ -42,10 +42,18 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Type check
-        run: uv run mypy src
+        run: uv run mypy src packages/engine/src
 
-      - name: Tests
-        run: uv run pytest -q
+      - name: Tests + coverage
+        run: uv run pytest -q --cov --cov-report=term-missing
+
+      - name: Coverage gate (overall >= 60%)
+        if: matrix.os == 'ubuntu-latest'
+        run: uv run coverage report --fail-under=60
+
+      - name: Coverage gate (engine backend >= 80%)
+        if: matrix.os == 'ubuntu-latest'
+        run: uv run coverage report --include="*/yoink_engine/*" --fail-under=80
 
       - name: Upload snapshots on failure
         if: failure()
@@ -55,6 +63,37 @@ jobs:
           path: tests/tui/__snapshots__/
           if-no-files-found: ignore
           retention-days: 7
+
+  windows:
+    name: windows core + engine IPC (py3.12)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install project + dev dependencies
+        run: uv sync --locked --dev --python 3.12
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format check
+        run: uv run ruff format --check .
+
+      - name: Type check
+        run: uv run mypy src packages/engine/src
+
+      - name: Core, engine, process-control, and named-pipe tests
+        run: uv run pytest -q tests/backend tests/engine tests/test_cli.py tests/test_packaging.py
 
   packaging:
     name: packaging (wheel install)
@@ -69,24 +108,35 @@ jobs:
           version: "latest"
           enable-cache: true
 
-      - name: Build sdist + wheel
-        run: uv build
+      - name: Build workspace sdist + wheels
+        run: uv build --all-packages --out-dir dist
 
-      - name: Install wheel into a fresh venv
+      - name: Install wheels into a fresh venv
         run: |
           uv python install 3.12
           uv venv /tmp/yoinktui-wheel --python 3.12
           uv pip install --python /tmp/yoinktui-wheel/bin/python dist/*.whl
 
-      - name: Verify installed artifact
+      - name: Verify installed artifacts
         run: |
           /tmp/yoinktui-wheel/bin/yoinktui --version
-          /tmp/yoinktui-wheel/bin/yoinktui --print-config | head -5
+          /tmp/yoinktui-wheel/bin/yoinktui --print-config | head -10
+          /tmp/yoinktui-wheel/bin/yoink --version
+          /tmp/yoinktui-wheel/bin/yoink --help
+          /tmp/yoinktui-wheel/bin/yoink serve --help
+          /tmp/yoinktui-wheel/bin/yoink --doctor || true
           /tmp/yoinktui-wheel/bin/python - <<'PY'
           from importlib.resources import files
 
           package = files("yoinktui")
           assert package.joinpath("tui", "app.tcss").is_file()
           assert package.joinpath("assets", "logo-dark.png").is_file()
-          print("packaged data files: OK")
+
+          import yoink_engine.cli
+          import yoink_engine.client
+          import yoink_engine.daemon
+          import yoink_engine.diagnostics
+          import yoink_engine.service
+
+          print("packaged data files and engine modules: OK")
           PY

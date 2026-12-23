@@ -1,10 +1,13 @@
 # Module 10 — Quality: Tests, CI & Types
 
-> Status: 🟡 P0 complete (v0.2.0), v0.3.0 UI coverage · Phase: 0 · Primary files: `tests/`,
+> Status: 🟢 stable (v1.1 platform/daemon coverage + coverage gates
+> implemented) · Phase: 0/6 · Primary files: `tests/`,
 > `pyproject.toml` tool config, `.github/workflows/`
 >
-> Remaining unchecked items are P1 coverage policy and the optional nightly
-> real-network job.
+> Remaining unchecked items are the optional nightly real-network job, keys
+> contract/review-checklist process, and v1.2 TUI-migration/sidecar coverage
+> (WS 10.7). WS 10.6 is implemented; the Windows CI job must be confirmed green
+> as part of the v1.1 release gate.
 
 ## 1. Purpose
 
@@ -13,15 +16,29 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 
 ## 2. Current state
 
-- **227 tests** across backend and TUI (`uv run pytest -q`): parser contract,
+- Automated `pytest` suite across backend and CLI/TUI: parser contract,
   models/coercions, selectors + merge fallback, config loader/precedence,
   presets, queue persistence/bulk clearing, multi-select queue actions, playlist
   quality caps, SQLite history, command builder, process control, probe/playlist
-  probe, timecode/clips, markup escaping, packaging, formatters.
+  probe, timecode/clips, markup escaping, packaging, formatters, headless CLI,
+  NDJSON/exits, and snapshots.
 - `ruff` (lint + format), `mypy`, `pre-commit`, and pytest config live in
   `pyproject.toml` / `.pre-commit-config.yaml`; all gates are green locally.
-- CI runs on Linux + macOS for Python 3.12/3.13, with a separate wheel-install
-  job; snapshot artifacts upload on failure.
+- CI runs on Linux + macOS for Python 3.12/3.13 with ruff/format/mypy, the full
+  test suite + coverage, and coverage gates; snapshot artifacts upload on
+  failure. A Windows job runs `tests/backend tests/engine tests/test_cli.py
+  tests/test_packaging.py` (including engine service, process control, and
+  named-pipe IPC); `tests/engine/test_windows_ipc.py` is skipped on POSIX. The
+  packaging job builds both workspace wheels, installs them in a clean venv,
+  and verifies `yoinktui`/`yoink` entry points, package data, and engine modules.
+- `tests/engine/` covers protocol parsing/validation/forbidden params, Unix
+  socket and Windows named-pipe framing/limits/permissions, daemon sessions and
+  handshake/version/slow-client/concurrent-client behavior, `EngineService`
+  lifecycle/recovery/queue/concurrency/controls/history, hooks
+  (success/failure/timeout/retry/webhook/redaction), diagnostics logging/
+  rotation/doctor/support-bundle redaction, engine CLI commands/exit codes/
+  one-shot paths, compatibility shims, v1 store loading, lock coexistence,
+  import/packaging boundaries, and process-control spaces/Unicode checks.
 - TUI tests cover startup, missing dependencies, URL validation, duplicate
   submits, probe→format→download flows, queue/library/playlist/preset flows,
   multi-select queue and playlist actions, Esc semantics, and the action bar.
@@ -31,7 +48,10 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
   across two themes and two sizes.
 - `docs/contracts/progress.md` and `navigation.md` (plus `selection.md`) are
   backed by tests.
-- Coverage is not measured yet (P1).
+- Coverage is measured via `coverage.py`/`pytest-cov` with `[tool.coverage]`
+  config (`source = ["yoink_engine", "yoinktui"]`, overall gate ≥ 60%, engine
+  package gate ≥ 80%). Local verification: total coverage ~83%, engine
+  coverage ~88%; `475 passed, 3 skipped` on Linux (skips are Windows-only).
 
 ## 3. Goals
 
@@ -84,10 +104,48 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 - [ ] Optional: nightly job against real yt-dlp for a known public URL.
 
 ### WS 10.5 — Coverage & policy — **[P1]**
-- [ ] Coverage reporting; backend target ≥ 80%, overall ≥ 60%.
+- [x] Coverage reporting; engine package target ≥ 80%, overall ≥ 60%; both
+      gates enforced in CI and locally.
 - [~] `docs/contracts/` (progress, navigation, keys) are tested contracts
-      (progress/navigation/selection covered; a keys contract is still TODO).
+      (progress/navigation/selection covered; a keys contract test is still
+      TODO).
 - [ ] A bug fixed ⇒ a test added (enforced by review checklist).
+
+### WS 10.6 — v1.1 platform, daemon, and diagnostics coverage — **[P0]**
+- [x] Add `windows-latest` to CI for core tests, engine service, process
+      control, and named-pipe IPC (keep Linux/macOS as full snapshot jobs;
+      Windows runs the non-snapshot core/engine/CLI/packaging set).
+- [x] Add integration tests for Unix socket and Windows named pipe transports:
+      handshake/version mismatch, commands/events, malformed/oversized
+      messages, slow clients, concurrent clients, idle timeout, shutdown.
+- [x] Add process-control tests for cancel-while-paused, process-tree cleanup,
+      and Windows pause/resume capability/fallback guards using helper
+      subprocesses; Windows CI exercises the native branch.
+- [x] Add tests for completion hooks
+      (success/failure/timeout/missing-command/quoting/retry/webhook/redaction),
+      engine queue concurrency, and daemon shutdown/restart recovery.
+- [x] Add support-bundle tests proving cookies, proxy credentials, auth headers,
+      tokens, webhook/config secrets, and raw environment secrets are redacted.
+- [x] Add upgrade tests loading v1.0 queue/history/config data and a
+      single-writer/import-boundary test for engine orchestration and v1 TUI
+      coexistence.
+- [x] Enforce coverage gates in CI: engine ≥ 80%, overall ≥ 60%; keep the
+      optional nightly real-network yt-dlp job (WS 10.4) separate from required
+      CI.
+
+### WS 10.7 — v1.2 adoption, migration, and sidecar coverage — **[P0]**
+- [ ] Add TUI engine-migration parity tests: existing snapshots/flows remain
+      unchanged; queue/history writes go through the single engine writer.
+- [ ] Add v1.0 → v1.1 → v1.2 queue/history/config migration and concurrent
+      client tests.
+- [ ] Add standalone engine sidecar smoke tests on Linux/macOS/Windows:
+      start/handshake/version, queue download with fake yt-dlp, events,
+      shutdown, corrupted/crash recovery, paths with spaces/Unicode.
+- [ ] Add tests for clipboard watcher (fake provider/dedupe/confirmation,
+      moved from WS 10.6) and shell completions.
+- [ ] Add engine protocol compatibility/contract tests across protocol v1 and
+      client SDK usage.
+- [ ] Keep coverage gates green in all platform jobs.
 
 ## 5. Milestones
 
@@ -97,16 +155,25 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 | M2 — Core tests | WS 10.2–10.3 | Parser/model/control + boot + flow tests green |
 | M3 — CI gate | WS 10.4 | PRs blocked on red CI |
 | M4 — Snapshots | WS 10.3 | Visual regressions caught per screen |
+| M5 — Cross-platform & service (v1.1) | WS 10.6 | Windows CI green; daemon/IPC/diagnostics/concurrency covered |
+| M6 — Adoption & sidecar (v1.2) | WS 10.7 | TUI migration parity + packaged sidecar smoke tests green |
 
 ## 6. Acceptance criteria
 
 - A clean checkout runs the full suite locally in < 60 s.
 - CI is required for merge; flaky tests are quarantined, not ignored.
 - Re-introducing the progress field-shift bug fails CI.
+- Windows CI covers process control and named-pipe IPC; backend coverage stays
+  at or above 80% and overall at or above 60%.
+- v1.2 migration and sidecar tests prove TUI parity, single-writer storage, and
+  standalone executable behavior on all three platforms.
 
 ## 7. Dependencies
 
-- All code modules (tests target them). Blocks confidently shipping Phase 1+.
+- All code modules (tests target them). Blocks confidently shipping Phase 1+;
+  v1.1 daemon/diagnostics tests depend on modules 12 and 13; v1.2
+  migration/sidecar tests depend on modules 03, 05, 08, 11, and 13; v2.0
+  desktop tests depend on module 14.
 
 ## 8. Risks & mitigations
 
@@ -115,6 +182,9 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 | Snapshot flakiness (timing/theme) | Freeze clock, pin theme, deterministic sizes |
 | Slow TUI tests | Small fake event streams; mark `slow` |
 | Test maintenance burden | Test contracts & public APIs, not internals |
+| Cross-OS snapshot/timing differences | Platform-specific CI jobs with deterministic fakes; quarantine flakes |
+| Daemon tests leak sockets/processes | Temp runtime dirs, fixtures with guaranteed cleanup/timeouts |
+| Sidecar tests depend on host Python/tools | Self-contained executable tests on clean CI VMs; fake yt-dlp/ffmpeg fixtures |
 
 ## 9. Metrics
 
@@ -123,4 +193,6 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 ## 10. Open questions
 
 - `pytest-textual-snapshot` vs. `app.export_screenshot()` SVGs in-repo?
-- Do we test against real network in nightly only? (Proposal: yes.)
+- Do we test against real network in nightly only? Resolved: keep real-network
+  yt-dlp checks in an optional nightly job separate from required CI (WS 10.4);
+  required CI remains deterministic/offline.

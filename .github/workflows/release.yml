@@ -21,22 +21,33 @@ jobs:
       - name: Set up Python
         run: uv python install 3.12
 
-      - name: Build sdist and wheel
-        run: uv build
+      - name: Build workspace sdists and wheels
+        run: uv build --all-packages --out-dir dist
 
-      - name: Verify wheel installation and smoke test
+      - name: Verify wheel installation and smoke tests
         run: |
           uv venv /tmp/release-venv --python 3.12
           uv pip install --python /tmp/release-venv/bin/python dist/*.whl
           /tmp/release-venv/bin/yoinktui --version
           /tmp/release-venv/bin/yoinktui --print-config | head -10
-          /tmp/release-venv/bin/yoinktui --doctor || true
+          /tmp/release-venv/bin/yoink --version
+          /tmp/release-venv/bin/yoink --help
+          /tmp/release-venv/bin/yoink serve --help
+          /tmp/release-venv/bin/yoink --doctor || true
           /tmp/release-venv/bin/python - <<'PY'
           from importlib.resources import files
+
           pkg = files("yoinktui")
           assert pkg.joinpath("tui", "app.tcss").is_file(), "Missing CSS"
           assert pkg.joinpath("assets", "logo-dark.png").is_file(), "Missing assets"
-          print("All release data files verified.")
+
+          import yoink_engine.cli
+          import yoink_engine.client
+          import yoink_engine.daemon
+          import yoink_engine.diagnostics
+          import yoink_engine.service
+
+          print("All release data files and engine modules verified.")
           PY
 
       - name: Upload dist artifacts

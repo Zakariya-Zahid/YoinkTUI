@@ -47,7 +47,26 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--doctor",
         action="store_true",
-        help="check yt-dlp/ffmpeg, config, and paths, then exit",
+        help="check yt-dlp/ffmpeg, config, paths, daemon, and logs, then exit",
+    )
+    parser.add_argument(
+        "--support-bundle",
+        nargs="?",
+        const="-",
+        default=None,
+        metavar="PATH",
+        help="write a redacted tar.gz support bundle and exit",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="enable verbose diagnostics logging to stderr and the log file",
+    )
+    parser.add_argument(
+        "--no-log",
+        action="store_true",
+        dest="no_log",
+        help="disable file logging for this invocation",
     )
 
     download = parser.add_argument_group("download options")
@@ -299,24 +318,92 @@ def _run_doctor(config_path: Path | None) -> int:
     config = load_config(config_path)
     print(f"\nconfig file: {config_path or default_config_path()}")
     print(f"download dir: {config.download_dir}")
+    writable = True
     try:
         config.download_dir.mkdir(parents=True, exist_ok=True)
         probe = config.download_dir / ".yoinktui-write-test"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
     except OSError as exc:
+        writable = False
         print(f"✗ download dir is not writable: {exc}")
-        return 1
-    print("✓ download dir is writable")
+    if writable:
+        print("✓ download dir is writable")
     if config.cookies_file:
-        print(f"✓ cookies file: {config.cookies_file}")
+        print("✓ cookies file configured")
     elif config.cookies_from_browser:
-        print(f"✓ cookies from browser: {config.cookies_from_browser}")
+        print("✓ cookies from browser configured")
     if config.impersonate:
         print(f"✓ impersonate client: {config.impersonate}")
     for warning in config.warnings:
         print(f"! {warning}")
-    return 0 if report.ok else 1
+
+    # Expanded v1.1 diagnostics while preserving the legacy doctor lines.
+    try:
+        from yoink_engine.diagnostics import collect_doctor
+
+        diag = collect_doctor(
+            config_path,
+            config=config,
+            dependency_report=report,
+        )
+    except Exception:  # pragma: no cover - diagnostics must never break doctor
+        diag = {}
+    if diag:
+        engine = diag.get("engine", {})
+        plat = diag.get("platform", {})
+        print(
+            f"\nengine: {engine.get('version', '?')} "
+            f"(protocol v{engine.get('protocol_version', '?')}.{engine.get('protocol_minor', 0)})"
+        )
+        print(
+            f"platform: {plat.get('system', '?')} {plat.get('release', '?')} "
+            f"({plat.get('machine', '?')}); Python {plat.get('python', '?')}"
+        )
+        paths = diag.get("paths", {})
+        logging_info = diag.get("logging", {})
+        print(
+            f"log file: {logging_info.get('log_file', paths.get('log_file', ''))} "
+            f"(enabled={logging_info.get('enabled')}, level={logging_info.get('level')})"
+        )
+        print(f"support bundle: {paths.get('support_bundle', 'yoinktui --support-bundle')}")
+        daemon = diag.get("daemon", {})
+        if daemon.get("running"):
+            status = daemon.get("status", {})
+            daemon_info = status.get("daemon", {}) if isinstance(status, dict) else {}
+            print(
+                f"✓ daemon running (pid {daemon_info.get('pid', '?')}) "
+                f"at {daemon.get('socket', '')}"
+            )
+        else:
+            detail = daemon.get("detail")
+            print(
+                f"daemon: not running at {daemon.get('socket', '')}"
+                + (f" ({detail})" if detail else "")
+            )
+        terminal = diag.get("terminal", {})
+        if terminal:
+            print(
+                f"terminal: TERM={terminal.get('term') or '-'} "
+                f"COLORTERM={terminal.get('colorterm') or '-'} "
+                f"tty={bool(terminal.get('tty'))}"
+            )
+        print(f"last error: {diag.get('last_error') or '(none)'}")
+    return 0 if report.ok and writable else 1
+
+
+def _setup_logging(config: object, args: argparse.Namespace) -> None:
+    try:
+        from yoink_engine.log import setup_logging
+
+        setup_logging(
+            config,  # type: ignore[arg-type]
+            verbose=bool(getattr(args, "verbose", False)),
+            console=bool(getattr(args, "verbose", False)),
+            enabled=False if getattr(args, "no_log", False) else None,
+        )
+    except Exception:  # pragma: no cover - logging must never break the app
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -338,6 +425,22 @@ def main(argv: list[str] | None = None) -> int:
 
     config = load_config(args.config, cli=_cli_overrides(args))
 
+    if args.support_bundle is not None:
+        from yoink_engine.diagnostics import create_support_bundle
+
+        output = None if args.support_bundle in ("", "-") else Path(args.support_bundle)
+        try:
+            target = create_support_bundle(
+                output,
+                config_path=args.config,
+                config=config,
+            )
+        except OSError as exc:
+            print(f"Error: could not create support bundle: {exc}", file=sys.stderr)
+            return 1
+        print(target)
+        return 0
+
     if args.print_config:
         print(to_toml(config), end="")
         for warning in config.warnings:
@@ -348,20 +451,36 @@ def main(argv: list[str] | None = None) -> int:
         for warning in config.warnings:
             print(f"warning: {warning}", file=sys.stderr)
 
+    _setup_logging(config, args)
+
     is_headless = not args.tui and bool(
         args.urls or args.batch_file or args.dry_run or args.print_command
     )
-    if is_headless:
-        from yoinktui.cli import run_headless
+    from yoink_engine.errors import EngineError
+    from yoink_engine.locks import StoreLock
 
-        return run_headless(args, config)
+    lock = StoreLock(purpose="legacy-tui")
+    try:
+        lock.acquire()
+    except EngineError as exc:
+        print(f"Error: {exc.message}", file=sys.stderr)
+        if exc.hint:
+            print(f"Hint: {exc.hint}", file=sys.stderr)
+        return 1
+    try:
+        if is_headless:
+            from yoinktui.cli import run_headless
 
-    from yoinktui.app import YoinkTUIApp
+            return run_headless(args, config)
 
-    initial_url = args.urls[0] if args.urls else ""
-    app = YoinkTUIApp(config=config, initial_url=initial_url)
-    app.run()
-    return 0
+        from yoinktui.app import YoinkTUIApp
+
+        initial_url = args.urls[0] if args.urls else ""
+        app = YoinkTUIApp(config=config, initial_url=initial_url)
+        app.run()
+        return 0
+    finally:
+        lock.release()
 
 
 if __name__ == "__main__":

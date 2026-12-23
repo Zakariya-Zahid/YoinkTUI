@@ -1,8 +1,93 @@
 # Changelog
 
-All notable changes to YoinkTUI are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+All notable changes to Yoink (Yoink Engine and Yoink TUI) are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased] — v1.1.0 "Engine Foundation" (in progress)
+
+Draft release notes; `yoinktui` remains at `1.0.1` and the new `yoink-engine`
+package starts at `1.0.0` until release prep. Legacy `yoinktui` behavior
+(including the v1.0.1 thumbnail renderer fix, now exposed via the shared
+`image_mode` setting) and v1.0/v1.0.1 config/queue/history paths remain
+compatible.
+
+### Added
+
+- **Standalone engine workspace package** `yoink-engine`
+  (`packages/engine/src/yoink_engine/`): `EngineService` owns engine queue
+  execution, worker lifecycle, atomic queue persistence, SQLite history writes,
+  normalized events, per-item pause/resume/cancel/retry/remove, bounded
+  concurrency (`[download].max_concurrent_downloads`, default 1, 1–16), crash/
+  restart recovery, and completion hooks. The package has no Textual/TUI imports.
+- **Local daemon + IPC**: `yoink serve` (foreground daemon with `--config`,
+  `--socket`, `--log-level`, `--idle-timeout`, clean SIGINT/SIGTERM shutdown)
+  and the real `yoinkd` entry-point alias. Versioned NDJSON v1.0 protocol over
+  user-only Unix domain sockets (Linux/macOS, mode 0600, Linux peer-UID check) or
+  Windows named pipes (`\\.\pipe\yoink-<user>`), with `hello` handshake/
+  capabilities/version negotiation, bounded per-client queues with progress
+  coalescing, slow-client isolation, idle/message timeouts, max line size,
+  stale-socket cleanup, single-instance lock, and **no TCP listener**.
+- **Engine CLI + Python SDK**: `yoink` commands for `status`, `probe`, queue
+  list/get/add/probe/pause/resume/cancel/retry/remove (plus top-level control
+  aliases), history list/show/stats, `download`/`<URL>` one-shot (attach to a
+  running daemon at the default endpoint or embed `EngineService` for that
+  invocation; explicit `--socket` is attach-only), `doctor`, `support-bundle`,
+  `--print-config`/`--write-default-config`, `--json`/`--quiet`, `--verbose`/
+  `--no-log`, and structured exit codes. `EmbeddedEngineClient` and
+  `RemoteEngineClient` share one typed SDK with event listeners, wait helpers,
+  reconnect/resync, and disconnect notifications.
+- **Configuration (v1.1)**: `[download].max_concurrent_downloads`, `[logging]`
+  (`level`, `enabled`, `max_bytes`, `backup_count`), `[hooks]` (`commands`,
+  `webhook_url`, `timeout`, `retries`), `[daemon].socket`, and `YOINK_*`
+  environment aliases for all settings (`YOINK_*` wins over legacy `YOINKTUI_*`).
+- **Logging & diagnostics**: rotating redacted logs under
+  `<data>/logs/yoink.log*`, `--verbose`, `--no-log`, `DEBUG=yoink`, expanded
+  `yoink --doctor` / `yoinktui --doctor` (versions, paths, logging, daemon
+  status, cookie-source presence only, terminal hints, redacted last error), and
+  redacted mode-0600 `--support-bundle [PATH]` archives (config/doctor/queue/
+  history/environment/last error/logs with manifest, bounded size, no network).
+- **Completion hooks**: opt-in argv-template command hooks (no shell) and JSON
+  webhook POSTs after state/history save, with strict placeholders
+  (`{event}`, `{id}`, `{url}`, `{title}`, `{path}`, `{error}`, `{reason}`,
+  `{status}`, `{uploader}`), `YOINK_HOOK_*`/`YOINK_ITEM_*` env variables,
+  timeout/retries, redacted failure logs, and failure isolation; disabled by
+  default. Contract: `docs/contracts/hooks.md`.
+- **Cross-platform process control** (`yoink_engine/process.py`): POSIX process
+  groups (`SIGSTOP`/`SIGCONT`/`SIGTERM` + kill escalation) with child cleanup;
+  Windows `CREATE_NEW_PROCESS_GROUP`/`CREATE_NO_WINDOW`, UTF-8 child env,
+  Toolhelp32 process-tree enumeration, native `NtSuspendProcess`/
+  `NtResumeProcess` when available, `taskkill /T /F` escalation, and a
+  `capabilities.pause_resume` flag with `unsupported` pause errors when native
+  suspension is unavailable.
+- **Coexistence/locking**: `StoreLock` at `<data>/engine.lock` (mode 0600)
+  prevents concurrent writes between the engine and legacy `yoinktui` until the
+  v1.2 TUI migration.
+- **Docs/contracts/ADRs**: ADR 0002 (local engine + multiple clients, no public
+  server by default), ADR 0003 (engine-first product split/naming), local
+  protocol, diagnostics/redaction, and hooks contracts; module 13/14 plans plus
+  v1.1/v1.2/v2.0 release plans.
+- **Tests/CI/packaging**: `tests/engine/` suites (protocol, IPC, daemon/SDK,
+  service/queue/concurrency/recovery, hooks, diagnostics/redaction, engine CLI,
+  compatibility/security/import boundaries, Windows named-pipe helpers), POSIX
+  cancel-while-paused and process-group cleanup tests, Windows `windows-latest`
+  CI job, coverage tooling and gates (overall ≥ 60%, engine ≥ 80%), and
+  dual-wheel workspace build/install verification (`uv build --all-packages`).
+
+### Changed
+
+- Extracted `config`, `presets`, `queue`, `library`, `errors`, `models`, and
+  `ytdlp` into `yoink_engine`; `yoinktui.backend.*` modules are compatibility
+  shims re-exporting the engine modules.
+- Root project now depends on workspace `yoink-engine` and exposes `yoink` and
+  `yoinkd` scripts alongside `yoinktui`; CI and release workflows build both
+  workspace packages and verify both wheels.
+- `mypy` covers `src packages/engine/src`; pyproject adds coverage configuration.
+- Legacy `yoinktui` TUI/headless CLI keep their existing v1 behavior and data
+  paths in v1.1; full in-process engine adoption remains v1.2.
+- README, module plans, release checklist, and roadmap updated for the engine
+  architecture, config keys/env aliases, hooks, diagnostics, Windows notes, and
+  workspace development workflow.
 
 ## [1.0.1] — 2026-11-09
 
@@ -190,6 +275,7 @@ and 11 is in place.
 - Thumbnail rendering through `textual-image`.
 - Cookies, proxy, and extra yt-dlp argument passthrough.
 
+[Unreleased]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v1.0.1...HEAD
 [1.0.1]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v0.2.0...v0.3.0

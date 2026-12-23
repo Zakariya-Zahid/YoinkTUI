@@ -28,10 +28,13 @@ dependencies = [
     "rich>=15.0.0",
     "textual>=8.2.8",
     "textual-image>=0.14.1",
+    "yoink-engine",
 ]
 
 [project.scripts]
 yoinktui = "yoinktui.__main__:main"
+yoink = "yoink_engine.cli:main"
+yoinkd = "yoink_engine.cli:daemon_main"
 
 [project.urls]
 Homepage = "https://github.com/Zakariya-Zahid/YoinkTUI"
@@ -45,10 +48,12 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "coverage>=7.18.0",
     "mypy>=1.14",
     "pre-commit>=4.0",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "pytest-cov>=7.1.0",
     "pytest-textual-snapshot>=1.0",
     "ruff>=0.9",
 ]
@@ -75,6 +80,21 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = true
 exclude = ["tests/"]
+
+[tool.coverage.run]
+source = ["yoink_engine", "yoinktui"]
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 60
+
+[tool.uv.workspace]
+members = ["packages/engine"]
+
+[tool.uv.sources]
+yoink-engine = { workspace = true }
 
 [tool.uv.build-backend]
 module-root = "src"

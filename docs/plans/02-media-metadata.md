@@ -1,6 +1,8 @@
 # Module 02 — Media Metadata & Extraction
 
-> Status: 🟡 P0 complete (v0.2.0) · Phase: 1 · Primary files: `backend/models.py`, `probe()` in `backend/ytdlp.py`
+> Status: 🟢 v1.0 stable (extracted to `yoink_engine`) · Phase: 1/6 · Primary
+> files: `packages/engine/src/yoink_engine/models.py`, `probe()` in
+> `packages/engine/src/yoink_engine/ytdlp.py`
 >
 > Remaining unchecked items are P1/P2 hardening (invariants, thumbnail proxy,
 > multi-audio/subtitle tracks, richer extraction).
@@ -12,9 +14,12 @@ loose JSON into our domain models. Also owns thumbnail retrieval.
 
 ## 2. Current state
 
-- `probe()` runs yt-dlp through `_capture()` with a timeout and cooperative
-  cancellation; parsed JSON flows through `MediaInfo.from_dict` /
-  `FormatInfo.from_dict`.
+- `probe()` and `probe_playlist()` live in `yoink_engine/ytdlp.py`, run yt-dlp
+  through `_capture()` with a timeout and cooperative cancellation, and are
+  exposed through `EngineService`/protocol `probe`; parsed JSON flows through
+  `MediaInfo.from_dict` / `FormatInfo.from_dict`.
+- `yoinktui.backend.models` and `yoinktui.backend.ytdlp` are compatibility
+  shims re-exporting the engine modules.
 - `models.py` coerces `None`/`"NA"`/non-finite numerics and exposes derived
   labels (`label`, `resolution`, `codec_label`, `size`, `has_video`, `has_audio`,
   `duration_label`, `upload_date_label`, `live_label`).

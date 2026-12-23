@@ -1,10 +1,14 @@
 # Module 05 — Download Manager & Queue
 
-> Status: 🟡 P1 queue complete (v0.3.0) · Phase: 2 · Primary files: `tui/widgets.py`
-> (`DownloadDashboard`, `DownloadQueueItem`, `StatTile`), `tui/screens.py`
-> (`DownloadScreen`, `QueueScreen`, `PlaylistScreen`), `backend/queue.py`
+> Status: 🟢 v1.0 stable; v1.1 engine queue/concurrency implemented · Phase:
+> 2/6 · Primary files: `packages/engine/src/yoink_engine/queue.py`,
+> `service.py`, `src/yoinktui/tui/widgets.py` (`DownloadDashboard`,
+> `DownloadQueueItem`, `StatTile`), `src/yoinktui/tui/screens.py`
+> (`DownloadScreen`, `QueueScreen`, `PlaylistScreen`)
 >
-> Remaining unchecked items are single-item polish and P1/P2 automation.
+> Remaining unchecked items are single-item polish and P1/P2 automation. WS 05.5
+> is implemented for engine clients in v1.1; TUI screen migration to these
+> controls lands in v1.2 (WS 03.6).
 
 ## 1. Purpose
 
@@ -35,6 +39,14 @@ live stats, pause/resume/cancel, completion, and multi-item queue management.
   items become `interrupted` on restart and are offered for resume.
 - Completion writes history through `LibraryStore`; pause/resume/cancel are
   still single-item controls (no per-item cancel or concurrency yet).
+- v1.1 engine path: `EngineService` owns engine queue execution, atomic
+  persistence, per-item pause/resume/cancel/retry/remove, history writes,
+  completion hooks, event fan-out, and bounded concurrency
+  (`[download].max_concurrent_downloads`, default 1, 1–16). Engine CLI, daemon,
+  and Python SDK share this path; legacy `yoinktui` `DownloadScreen._dl` still
+  owns its separate TUI queue worker until its v1.2 migration (WS 03.6). A
+  single-writer lock (`<data>/engine.lock`) prevents concurrent writes to the
+  shared queue/history.
 
 ## 3. Goals
 
@@ -56,8 +68,11 @@ live stats, pause/resume/cancel, completion, and multi-item queue management.
 
 ### WS 05.2 — Queue model — **[P1]**
 - [x] `DownloadQueue` in the shell/backend with items: pending/running/done/failed.
-- [~] One worker processes items sequentially; failures continue the queue.
-      Retry is available from `QueueScreen`; per-item skip/cancel is not.
+- [~] Legacy TUI v1 processes items sequentially; failures continue the queue.
+      Retry is available from `QueueScreen`; per-item skip/cancel is not there.
+      Engine clients have bounded concurrency and per-item controls via
+      `EngineService` (WS 05.5, implemented); TUI v1 stays functional separately
+      until its v1.2 migration (WS 03.6).
 - [x] Queue-aware dashboard: item list with statuses, current item highlighted.
 - [x] Playlist expansion (`--flat-playlist` probe) feeding the queue.
 - [x] Playlist queue modes (Video+Audio, Video Only, Audio Only).
@@ -65,9 +80,9 @@ live stats, pause/resume/cancel, completion, and multi-item queue management.
 - [x] Persist the queue so an interrupted app can resume (module 08).
 
 ### WS 05.3 — Controls & automation — **[P1]**
-- [ ] Optional concurrency (N active items) with a global vs. per-item limit.
+- [-] Optional concurrency (N active items) — moved to WS 05.5 (v1.1).
 - [~] Global rate limit is config-driven; scheduled start / "download later" is not.
-- [ ] Notifications on completion (desktop notify, module 09 hook).
+- [-] Notifications on completion — moved to WS 05.5 / module 09 WS 09.4 (v1.1).
 - [~] Clear finished / remove selected / remove all / retry all failed via
       `QueueScreen`; multi-select bulk actions are implemented, keyboard
       reordering is not.
@@ -77,30 +92,60 @@ live stats, pause/resume/cancel, completion, and multi-item queue management.
 - [ ] Show selected format id / container / output path.
 - [ ] Copyable error block on failure.
 
+### WS 05.5 — Engine-owned queue & concurrency (v1.1) — **[P0]**
+> TUI v1 remains functional on its existing path in v1.1; rendering the queue
+> from engine snapshots/events lands in v1.2 (WS 03.6).
+- [x] Move engine queue execution, item status transitions, persistence, and
+      history writes into `EngineService` (module 13); legacy TUI v1 remains a
+      separate product path with a single-writer/coexistence guard.
+- [x] Implement bounded concurrency via `download.max_concurrent_downloads`
+      (default 1, validated maximum 16) with stable ordering and per-item
+      status.
+- [x] Support per-item pause/resume/cancel/retry/remove and bulk-compatible
+      queue operations through the shared engine client, including while other
+      items are active (engine RPC covers per-item controls; bulk UI actions
+      remain v1.2 TUI work).
+- [x] Expose queue snapshots and normalized events through the engine client and
+      local protocol (including reconnect/resync) for CLI, daemon, future TUI,
+      and GUI clients.
+- [x] Ensure a failure or cancelled item does not block remaining queued items;
+      interrupted items recover consistently after restart.
+- [x] Trigger completion/failure hooks from the engine after state is saved;
+      a hook failure must not mark a successful download as failed.
+- [x] Add queue concurrency, pause-one/cancel-another, shutdown, and
+      engine-client parity tests.
+
 ## 5. Milestones
 
 | Milestone | Scope | Exit criteria |
 |-----------|-------|---------------|
 | M1 — Solid single item | WS 05.1 | No dead controls; completion writes history |
 | M2 — Queue | WS 05.2 | ≥ 10 items queue + playlist works, resumable |
-| M3 — Automation | WS 05.3–05.4 | Concurrency, retries, notifications, debug view |
+| M3 — Automation | WS 05.3–05.4 | Rate limit, bulk actions, retries, debug view |
+| M4 — Engine-owned queue (v1.1) | WS 05.5 | Engine queue runs in `EngineService` with optional concurrency and per-item control; TUI v1 unchanged |
 
 ## 6. Acceptance criteria
 
 - Pause/resume/cancel never leave a stuck dashboard or orphan process.
 - A playlist of N items downloads sequentially with correct per-item status.
+- With concurrency enabled, up to N items run while ordering, status, pause,
+  cancel, and failure recovery remain correct.
+- Engine queue/control works through CLI/daemon/client SDK in v1.1; TUI v1
+  remains behavior-unchanged until its v1.2 migration.
 - Queue survives an app restart (resume within history module).
 
 ## 7. Dependencies
 
-- Module 01 (control/events), 03 (state), 08 (persistence), 09 (notify hook).
+- Module 01 (control/events), 03 (state), 08 (persistence), 09 (notify hook),
+  13 (engine service/daemon).
 
 ## 8. Risks & mitigations
 
 | Risk | Mitigation |
 |------|------------|
-| Queue state vs. UI drift | Single `DownloadQueue` owner; UI renders only |
-| Concurrency complicates pause | Start sequential; add concurrency behind a flag |
+| Queue state vs. UI drift | Single `EngineService` owner; clients render/control through SDK; TUI migrates in v1.2 |
+| Concurrency complicates pause/cancel | Per-item control handles; start sequential, add concurrency behind config; stress tests |
+| TUI v1 and engine write the same queue/history | Single-writer/coexistence lock; v1.2 TUI migration; storage compatibility tests |
 | Large playlists | Cap + streaming add, virtualised list |
 
 ## 9. Metrics

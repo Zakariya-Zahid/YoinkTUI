@@ -1,9 +1,13 @@
 # Module 01 — Download Engine
 
-> Status: 🟡 P0 complete (v0.2.0) · Phase: 1 · Primary files: `src/yoinktui/backend/ytdlp.py`
+> Status: 🟢 v1.0 stable; v1.1 process-control boundary implemented · Phase: 1/6
+> · Primary files: `packages/engine/src/yoink_engine/ytdlp.py`, `process.py`
+> (`src/yoinktui/backend/ytdlp.py` is a compatibility shim)
 >
 > Remaining unchecked items are P2 polish (chapters, SponsorBlock,
-> post-download verification, optional postprocessing heartbeat).
+> post-download verification, optional postprocessing heartbeat). WS 01.6
+> cross-platform process control is implemented and covered by POSIX tests plus
+> the Windows CI job; Windows runtime QA remains part of the v1.1 release gate.
 
 ## 1. Purpose
 
@@ -18,8 +22,19 @@ without any TUI.
 - `--progress-template` emits `DL|status|downloaded|total|total_estimate|speed|eta`
   plus `PP|…` and `FINAL|…` lines; the field order is frozen in
   `docs/contracts/progress.md`.
-- `DownloadControl` implements real pause/resume/cancel via POSIX
-  `SIGSTOP`/`SIGCONT`/`SIGTERM` on the process group (`start_new_session=True`).
+- `DownloadControl` delegates process control to `yoink_engine.process`:
+  POSIX pause/resume/cancel use `SIGSTOP`/`SIGCONT`/`SIGTERM` on the process
+  group (`start_new_session=True`) with kill escalation; cancel also reaches
+  child processes.
+- Windows launches children in a new process group with `CREATE_NO_WINDOW` and
+  UTF-8 child environment settings, discovers process trees via Toolhelp32,
+  pauses/resumes with `NtSuspendProcess`/`NtResumeProcess` when available, and
+  terminates trees with `taskkill /T /F` escalation. `supports_pause_resume()`
+  reports native suspension availability; when unavailable clients see an
+  `unsupported` pause error instead of a silent fake pause (no automatic
+  stop/`--continue` fallback in v1.1).
+- No `signal`/`killpg`/Windows API checks leak into screens, CLI, or
+  `EngineService`; `ytdlp.py` uses only the platform boundary.
 - Format helpers `video_selector()` / `audio_selector()` build `-f` expressions;
   `resolve_merge_format()` falls back from mkv to mp4 for mp4/aac streams
   (documented in `docs/contracts/selection.md`).
@@ -89,6 +104,26 @@ without any TUI.
 - [x] Cookies file / cookies-from-browser, proxy, and playlist opt-in (`--yes-playlist`).
 - [ ] Post-download verification (checksum/ffprobe) as an optional step.
 
+### WS 01.6 — Cross-platform process control (v1.1) — **[P0]**
+- [x] Put POSIX and Windows process control behind one platform boundary
+      (`yoink_engine/process.py`); no `signal`/`killpg` checks leak into
+      screens, CLI, or `EngineService`.
+- [x] Windows: launch a contained process group/tree (`CREATE_NEW_PROCESS_GROUP`,
+      `CREATE_NO_WINDOW`) and terminate the whole tree on cancel/shutdown via
+      Toolhelp32 enumeration + `taskkill /T /F` escalation so `yt-dlp` and
+      `ffmpeg` children cannot be orphaned.
+- [x] Windows pause/resume: use native `NtSuspendProcess`/`NtResumeProcess`
+      suspension where available; advertise `capabilities.pause_resume=false`
+      and return an `unsupported` error when unavailable instead of pretending
+      to pause (resolved M0 decision; no automatic stop/`--continue` fallback in
+      v1.1).
+- [x] Handle Windows console encoding (`UTF-8`/`PYTHONUTF8`) and no-window
+      creation flags; test path quoting/spaces and Unicode paths.
+- [x] Add POSIX regression coverage for cancel-while-paused and process-group
+      cleanup plus helper-process tests; add Windows helper-process and
+      named-pipe tests to the Windows CI job (module 10).
+- [x] Document platform behavior and limitations in README and module 11 notes.
+
 ## 5. Milestones
 
 | Milestone | Scope | Exit criteria |
@@ -97,10 +132,13 @@ without any TUI.
 | M2 — Config-driven | WS 01.2 | No hardcoded cap/container/codec in code paths |
 | M3 — Contract-tested | WS 01.3 | Parser tests cover 100% fields; CI enforces |
 | M4 — Typed errors | WS 01.4 | UI shows reason + suggested action for every failure |
+| M5 — Cross-platform (v1.1) | WS 01.6 | Pause/resume/cancel and tree cleanup work on Linux, macOS, and Windows (implemented; POSIX tests + helper-process coverage green, Windows CI run part of v1.1 release gate) |
 
 ## 6. Acceptance criteria
 
 - `download()` never leaves a zombie process, even on cancel while paused.
+- On Windows, cancelling a download terminates the whole yt-dlp/ffmpeg process
+  tree; pause/resume follows the documented platform strategy.
 - Killing the app mid-download stops yt-dlp and ffmpeg.
 - Speed/ETA shown by the UI match yt-dlp's own output within ±10%.
 - The engine can be driven from a plain Python script with no Textual import.
@@ -116,7 +154,7 @@ without any TUI.
 | Risk | Mitigation |
 |------|------------|
 | yt-dlp template field renames | Contract tests + version guard + tolerant parser |
-| SIGSTOP unsupported (Windows) | `DownloadControl.supported` guard; document limitation |
+| SIGSTOP unsupported (Windows) | Native suspension where available + `pause_resume` capability flag / `unsupported` error + Windows CI (documented v1.1 limitation) |
 | ffmpeg missing mid-postprocess | Detect at pre-flight; typed `FFMPEG_MISSING` |
 | Long-running stall | Heartbeat + stall timeout |
 
@@ -128,5 +166,11 @@ without any TUI.
 
 ## 10. Open questions
 
-- Do we support concurrent downloads (N workers) or strictly one at a time?
+- ~~How should Windows pause/resume surface in clients when native suspension
+  is unavailable?~~ Resolved (v1.1): `capabilities.pause_resume=false` and an
+  `unsupported` error from `item.pause`; cancel/retry remain available, and a
+  stop/`--continue` restart fallback is not automatic in v1.1.
 - Is `--ignore-config` right as a default, or should we layer user yt-dlp config?
+
+Queue concurrency (N workers) is owned by `EngineService` in module 13; this
+module stays per-download process control.

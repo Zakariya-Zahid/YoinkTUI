@@ -28,18 +28,32 @@ that code, and is updated continuously rather than "completed".
 
 | # | Module | Primary files | Status | Phase |
 |---|--------|---------------|--------|-------|
-| 01 | [Download Engine](01-download-engine.md) | `backend/ytdlp.py` | 🟡 | 1 |
-| 02 | [Media Metadata & Extraction](02-media-metadata.md) | `backend/models.py`, `backend/ytdlp.py` | 🟡 | 1 |
-| 03 | [TUI Shell & Navigation](03-tui-shell.md) | `app.py`, `tui/screens.py` | 🟡 | 1 |
-| 04 | [Format Picker & Preview](04-format-picker.md) | `tui/widgets.py` (`FormatTable`, `InfoPanel`, `ThumbnailCard`) | 🟡 | 2 |
-| 05 | [Download Manager & Queue](05-download-manager.md) | `backend/queue.py`, `tui/widgets.py` (`DownloadDashboard`), `tui/screens.py` (`DownloadScreen`, `QueueScreen`) | 🟡 | 2 |
-| 06 | [Theming, A11y & Keybindings](06-theming-accessibility.md) | `tui/app.tcss` | 🔴 | 4 |
-| 07 | [Configuration & Profiles](07-configuration-profiles.md) | `backend/config.py`, `backend/presets.py` | 🟡 | 1 |
-| 08 | [History, Library & Persistence](08-history-library.md) | `backend/library.py`, `backend/queue.py`, `tui/screens.py` (`LibraryScreen`) | 🟡 | 2 |
-| 09 | [CLI & Automation](09-cli-automation.md) | `__main__.py`, *(new)* `cli.py` | ⚪ | 3 |
-| 10 | [Quality: Tests, CI & Types](10-quality-testing.md) | `tests/`, `.github/workflows/` | 🟡 | 0 |
-| 11 | [Packaging, Release & Distribution](11-packaging-release.md) | `pyproject.toml`, `dist/` | 🟡 | 0 |
-| 12 | [Performance, Resources & Diagnostics](12-performance-diagnostics.md) | all | 🔴 | 4 |
+| 01 | [Download Engine](01-download-engine.md) | `packages/engine/src/yoink_engine/ytdlp.py`, `process.py` | 🟢 | 1 |
+| 02 | [Media Metadata & Extraction](02-media-metadata.md) | `packages/engine/src/yoink_engine/models.py`, `ytdlp.py` | 🟢 | 1 |
+| 03 | [TUI Shell & Navigation](03-tui-shell.md) | `src/yoinktui/app.py`, `tui/screens.py` | 🟢 | 1 |
+| 04 | [Format Picker & Preview](04-format-picker.md) | `src/yoinktui/tui/widgets.py` (`FormatTable`, `InfoPanel`, `ThumbnailCard`) | 🟡 | 2 |
+| 05 | [Download Manager & Queue](05-download-manager.md) | `packages/engine/src/yoink_engine/queue.py`, `service.py`, `src/yoinktui/tui/widgets.py` (`DownloadDashboard`), `tui/screens.py` (`DownloadScreen`, `QueueScreen`) | 🟢 | 2 |
+| 06 | [Theming, A11y & Keybindings](06-theming-accessibility.md) | `src/yoinktui/tui/app.tcss`, `src/yoinktui/app.py` | 🟢 | 4 |
+| 07 | [Configuration & Profiles](07-configuration-profiles.md) | `packages/engine/src/yoink_engine/config.py`, `presets.py`, `src/yoinktui/backend/config.py` (shim) | 🟢 | 1 |
+| 08 | [History, Library & Persistence](08-history-library.md) | `packages/engine/src/yoink_engine/library.py`, `queue.py`, `locks.py`, `src/yoinktui/tui/screens.py` (`LibraryScreen`) | 🟢 | 2 |
+| 09 | [CLI & Automation](09-cli-automation.md) | `src/yoinktui/__main__.py`, `src/yoinktui/cli.py`, `packages/engine/src/yoink_engine/cli.py`, `hooks.py` | 🟢 | 3 |
+| 10 | [Quality: Tests, CI & Types](10-quality-testing.md) | `tests/`, `pyproject.toml` tool config, `.github/workflows/` | 🟢 | 0 |
+| 11 | [Packaging, Release & Distribution](11-packaging-release.md) | `pyproject.toml`, `packages/engine/pyproject.toml`, `dist/`, `.github/workflows/release.yml` | 🟡 | 0 |
+| 12 | [Performance, Resources & Diagnostics](12-performance-diagnostics.md) | all; `packages/engine/src/yoink_engine/log.py`, `diagnostics.py` | 🟡 | 4 |
+| 13 | [Engine Service & Local API](13-engine-service.md) | `packages/engine/src/yoink_engine/service.py`, `protocol.py`, `ipc.py`, `daemon.py`, `client.py`, `cli.py`, `packages/engine/pyproject.toml` | 🟡 | 5 |
+| 14 | [Yoink Desktop (GUI client)](14-desktop-gui.md) | `packages/desktop/` (planned Tauri shell + shared web frontend) | ⚪ | 6 |
+
+Status legend: 🟢 stable/implemented for current scope · 🟡 in progress
+(remaining work or release pending) · 🔴 needs work · ⚪ planned.
+
+Release-specific roadmaps live alongside the module plans:
+
+- [v1.1.0 — "Engine Foundation"](v1.1.0-foundation.md) — standalone engine,
+  local daemon/CLI/SDK, diagnostics, cross-platform control, hooks/concurrency;
+  implementation and local gates are in place, release QA/tag pending.
+- [v1.2.0 — "Adoption"](v1.2.0-adoption.md) — TUI in-process engine migration,
+  sidecar packaging, API stabilization, clipboard watch/completions.
+- [v2.0.0 — "Yoink Desktop"](v2.0.0-desktop.md) — cross-platform GUI client.
 
 ## Template
 

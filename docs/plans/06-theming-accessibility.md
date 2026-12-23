@@ -1,6 +1,10 @@
 # Module 06 — Theming, Accessibility & Keybindings
 
-> Status: 🟢 stable · Phase: 4 · Primary files: `tui/app.tcss`, `src/yoinktui/app.py`, `docs/contracts/keys.md`
+> Status: 🟢 stable · Phase: 4/6 · Primary files: `src/yoinktui/tui/app.tcss`,
+> `src/yoinktui/app.py`, `docs/contracts/keys.md`
+>
+> v1.1 keeps the TUI theme/keybinding behavior frozen; any engine adoption
+> preserves these contracts in v1.2.
 
 ## 1. Purpose
 

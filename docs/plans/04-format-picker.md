@@ -1,7 +1,11 @@
 # Module 04 — Format Picker & Preview
 
-> Status: 🟡 in progress · Phase: 2 · Primary files: `tui/widgets.py`
-> (`FormatTable`, `InfoPanel`, `ThumbnailCard`, `UrlInput`)
+> Status: 🟡 in progress · Phase: 2/6 · Primary files:
+> `src/yoinktui/tui/widgets.py` (`FormatTable`, `InfoPanel`, `ThumbnailCard`,
+> `UrlInput`)
+>
+> P0 table/selection polish remains open; v1.1 does not change this module's
+> scope (legacy TUI stays behavior-frozen until v1.2 engine adoption).
 
 ## 1. Purpose
 
