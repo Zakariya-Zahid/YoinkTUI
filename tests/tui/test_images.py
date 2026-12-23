@@ -39,6 +39,11 @@ def test_auto_uses_kitty_graphics_in_kitty(monkeypatch: pytest.MonkeyPatch) -> N
 def test_explicit_image_modes(monkeypatch: pytest.MonkeyPatch) -> None:
     _force_tty(monkeypatch)
     monkeypatch.setenv("KONSOLE_VERSION", "230805")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("KITTY_WINDOW_ID", raising=False)
+    monkeypatch.delenv("TERM_PROGRAM", raising=False)
+    monkeypatch.delenv("WEZTERM_EXECUTABLE", raising=False)
+    monkeypatch.delenv("GHOSTTY_RESOURCES_DIR", raising=False)
 
     assert isinstance(widgets.image_widget(mode="halfcell"), HalfcellImage)
     assert isinstance(widgets.image_widget(mode="kitty"), TGPImage)
