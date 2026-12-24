@@ -1,7 +1,8 @@
 # Module 13 — Engine Service & Local API
 
-> Status: 🟡 v1.1 implementation + local gates green; release QA/version bump
-> and v1.2 API stabilization pending · Phase: 5/6 · Primary files:
+> Status: 🟡 v1.1 implementation + local gates and Linux/macOS/Windows CI green;
+> release QA/version bump and v1.2 API stabilization pending · Phase: 5/6 ·
+> Primary files:
 > `packages/engine/src/yoink_engine/service.py`, `protocol.py`, `ipc.py`,
 > `daemon.py`, `client.py`, `cli.py`, `hooks.py`, `locks.py`;
 > `packages/engine/pyproject.toml`;
@@ -63,9 +64,10 @@ orchestration.
   daemon/client, service/queue/concurrency/recovery, hooks, diagnostics,
   engine CLI, compatibility/security, and Windows named-pipe helpers (skipped
   on POSIX); local total coverage ~83%, engine ~88%; full suite
-  `475 passed, 3 skipped` on Linux. Windows CI job and dual-wheel packaging
-  job are configured; Windows runtime CI results and release version bump/tag
-  remain part of the v1.1 release gate.
+  `476 passed, 3 skipped` on Linux. External Linux/macOS/Windows CI (including
+  Windows named-pipe IPC, process control, and dual-wheel packaging) is green
+  (run `51541076065`); release version bump/tag/QA remain part of the v1.1
+  release gate.
 
 ## 3. Goals
 

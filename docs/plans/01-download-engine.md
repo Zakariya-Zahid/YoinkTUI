@@ -1,13 +1,15 @@
 # Module 01 — Download Engine
 
-> Status: 🟢 v1.0 stable; v1.1 process-control boundary implemented · Phase: 1/6
-> · Primary files: `packages/engine/src/yoink_engine/ytdlp.py`, `process.py`
+> Status: 🟢 v1.0 stable; v1.1 process-control boundary implemented and
+> CI-verified · Phase: 1/6 · Primary files:
+> `packages/engine/src/yoink_engine/ytdlp.py`, `process.py`
 > (`src/yoinktui/backend/ytdlp.py` is a compatibility shim)
 >
 > Remaining unchecked items are P2 polish (chapters, SponsorBlock,
 > post-download verification, optional postprocessing heartbeat). WS 01.6
-> cross-platform process control is implemented and covered by POSIX tests plus
-> the Windows CI job; Windows runtime QA remains part of the v1.1 release gate.
+> cross-platform process control is implemented and covered by POSIX tests,
+> helper-process tests, and the Windows CI job; Windows runtime QA remains part
+> of the v1.1 release gate.
 
 ## 1. Purpose
 
@@ -132,7 +134,7 @@ without any TUI.
 | M2 — Config-driven | WS 01.2 | No hardcoded cap/container/codec in code paths |
 | M3 — Contract-tested | WS 01.3 | Parser tests cover 100% fields; CI enforces |
 | M4 — Typed errors | WS 01.4 | UI shows reason + suggested action for every failure |
-| M5 — Cross-platform (v1.1) | WS 01.6 | Pause/resume/cancel and tree cleanup work on Linux, macOS, and Windows (implemented; POSIX tests + helper-process coverage green, Windows CI run part of v1.1 release gate) |
+| M5 — Cross-platform (v1.1) | WS 01.6 | Pause/resume/cancel and tree cleanup work on Linux, macOS, and Windows (implemented; POSIX tests, helper-process coverage, and Windows CI green; Windows runtime QA remains in the v1.1 release gate) |
 
 ## 6. Acceptance criteria
 

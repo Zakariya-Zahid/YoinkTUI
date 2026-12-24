@@ -6,8 +6,8 @@
 >
 > Remaining unchecked items are the optional nightly real-network job, keys
 > contract/review-checklist process, and v1.2 TUI-migration/sidecar coverage
-> (WS 10.7). WS 10.6 is implemented; the Windows CI job must be confirmed green
-> as part of the v1.1 release gate.
+> (WS 10.7). WS 10.6 is implemented and verified green by Linux, macOS, and
+> Windows CI.
 
 ## 1. Purpose
 
@@ -24,13 +24,15 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
   NDJSON/exits, and snapshots.
 - `ruff` (lint + format), `mypy`, `pre-commit`, and pytest config live in
   `pyproject.toml` / `.pre-commit-config.yaml`; all gates are green locally.
-- CI runs on Linux + macOS for Python 3.12/3.13 with ruff/format/mypy, the full
-  test suite + coverage, and coverage gates; snapshot artifacts upload on
-  failure. A Windows job runs `tests/backend tests/engine tests/test_cli.py
-  tests/test_packaging.py` (including engine service, process control, and
-  named-pipe IPC); `tests/engine/test_windows_ipc.py` is skipped on POSIX. The
-  packaging job builds both workspace wheels, installs them in a clean venv,
-  and verifies `yoinktui`/`yoink` entry points, package data, and engine modules.
+- CI runs on Linux and Intel macOS (`macos-15-intel`) for Python 3.12/3.13 with
+  ruff/format/mypy, the full test suite + coverage, and coverage gates; snapshot
+  artifacts upload on failure. A Windows job runs `tests/backend
+  tests/engine tests/test_cli.py tests/test_packaging.py` (including engine
+  service, process control, and named-pipe IPC); `tests/engine/test_windows_ipc.py`
+  is skipped on POSIX. The packaging job builds both workspace wheels, installs
+  them in a clean venv, and verifies `yoinktui`/`yoink` entry points, package
+  data, and engine modules. External Linux/macOS/Windows CI and packaging are
+  green (run `51541076065`).
 - `tests/engine/` covers protocol parsing/validation/forbidden params, Unix
   socket and Windows named-pipe framing/limits/permissions, daemon sessions and
   handshake/version/slow-client/concurrent-client behavior, `EngineService`
@@ -51,7 +53,8 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 - Coverage is measured via `coverage.py`/`pytest-cov` with `[tool.coverage]`
   config (`source = ["yoink_engine", "yoinktui"]`, overall gate ≥ 60%, engine
   package gate ≥ 80%). Local verification: total coverage ~83%, engine
-  coverage ~88%; `475 passed, 3 skipped` on Linux (skips are Windows-only).
+  coverage ~88%; `476 passed, 3 skipped` on Linux (skips are Windows-only);
+  Linux/macOS/Windows CI and the wheel-packaging job are green.
 
 ## 3. Goals
 
@@ -114,7 +117,8 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 ### WS 10.6 — v1.1 platform, daemon, and diagnostics coverage — **[P0]**
 - [x] Add `windows-latest` to CI for core tests, engine service, process
       control, and named-pipe IPC (keep Linux/macOS as full snapshot jobs;
-      Windows runs the non-snapshot core/engine/CLI/packaging set).
+      Windows runs the non-snapshot core/engine/CLI/packaging set). Confirmed
+      green in run `51541076065`.
 - [x] Add integration tests for Unix socket and Windows named pipe transports:
       handshake/version mismatch, commands/events, malformed/oversized
       messages, slow clients, concurrent clients, idle timeout, shutdown.
