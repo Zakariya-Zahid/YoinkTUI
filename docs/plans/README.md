@@ -50,7 +50,8 @@ Release-specific roadmaps live alongside the module plans:
 
 - [v1.1.0 — "Engine Foundation"](v1.1.0-foundation.md) — standalone engine,
   local daemon/CLI/SDK, diagnostics, cross-platform control, hooks/concurrency;
-  implementation, CI, and packaging are green, release QA/tag pending.
+  implementation, CI, packaging, version/changelog/docs, and clean-env wheel
+  checks are green; manual QA/tag/publish pending.
 - [v1.2.0 — "Adoption"](v1.2.0-adoption.md) — TUI in-process engine migration,
   sidecar packaging, API stabilization, clipboard watch/completions.
 - [v2.0.0 — "Yoink Desktop"](v2.0.0-desktop.md) — cross-platform GUI client.

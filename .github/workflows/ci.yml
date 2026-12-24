@@ -111,11 +111,13 @@ jobs:
       - name: Build workspace sdist + wheels
         run: uv build --all-packages --out-dir dist
 
-      - name: Install wheels into a fresh venv
+      - name: Install wheels into fresh venvs
         run: |
           uv python install 3.12
           uv venv /tmp/yoinktui-wheel --python 3.12
           uv pip install --python /tmp/yoinktui-wheel/bin/python dist/*.whl
+          uv venv /tmp/yoink-engine-wheel --python 3.12
+          uv pip install --python /tmp/yoink-engine-wheel/bin/python dist/yoink_engine-*.whl
 
       - name: Verify installed artifacts
         run: |
@@ -126,8 +128,10 @@ jobs:
           /tmp/yoinktui-wheel/bin/yoink serve --help
           /tmp/yoinktui-wheel/bin/yoink --doctor || true
           /tmp/yoinktui-wheel/bin/python - <<'PY'
+          from importlib.metadata import version
           from importlib.resources import files
 
+          assert version("yoinktui") == version("yoink-engine")
           package = files("yoinktui")
           assert package.joinpath("tui", "app.tcss").is_file()
           assert package.joinpath("assets", "logo-dark.png").is_file()
@@ -139,4 +143,27 @@ jobs:
           import yoink_engine.service
 
           print("packaged data files and engine modules: OK")
+          PY
+
+          /tmp/yoink-engine-wheel/bin/yoink --version
+          /tmp/yoink-engine-wheel/bin/yoink serve --help
+          /tmp/yoink-engine-wheel/bin/yoink --doctor || true
+          /tmp/yoink-engine-wheel/bin/python - <<'PY'
+          import importlib.util
+          import sys
+
+          import yoink_engine.cli
+          import yoink_engine.client
+          import yoink_engine.daemon
+          import yoink_engine.diagnostics
+          import yoink_engine.service
+
+          assert "textual" not in sys.modules, "engine imported textual"
+          assert importlib.util.find_spec("textual") is None, "Textual was installed"
+          assert importlib.util.find_spec("yoinktui") is None, "yoinktui was installed"
+          assert not any(
+              module == "yoinktui" or module.startswith("yoinktui.")
+              for module in sys.modules
+          ), "engine imported yoinktui"
+          print("engine-only wheel imports without Textual/TUI: OK")
           PY

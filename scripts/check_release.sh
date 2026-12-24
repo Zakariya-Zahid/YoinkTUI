@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-uv sync --dev
+uv sync --locked --dev
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src packages/engine/src

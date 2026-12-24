@@ -16,7 +16,10 @@ environment.
       - `pyproject.toml` (`yoinktui`)
       Each package's `__init__.__version__` reads metadata via
       `importlib.metadata`; do not hardcode the version elsewhere.
-- [ ] `uv lock` if dependencies/workspace metadata changed.
+      `tests/test_packaging.py` enforces that both packages report the same
+      release version.
+- [ ] `uv lock` if dependencies/workspace metadata changed (and keep
+      `scripts/check_release.sh`'s `--locked` sync green).
 - [ ] Update `CHANGELOG.md`: promote `[Unreleased]` to
       `[X.Y.Z] — "<codename>"` and add comparison links.
 - [ ] Update `ROADMAP.md`, `docs/plans/` statuses/checkboxes, and the module
@@ -30,7 +33,7 @@ environment.
 ## 2. Full local gate
 
 ```bash
-uv sync --dev
+uv sync --locked --dev
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src packages/engine/src
@@ -68,8 +71,10 @@ uv pip install --python /tmp/yoink-release/bin/python dist/*.whl
 /tmp/yoink-release/bin/yoink --print-config | head -20
 /tmp/yoink-release/bin/yoink --doctor || true
 /tmp/yoink-release/bin/python - <<'PY'
+from importlib.metadata import version
 from importlib.resources import files
 
+assert version("yoinktui") == version("yoink-engine")
 pkg = files("yoinktui")
 assert pkg.joinpath("tui", "app.tcss").is_file()
 assert pkg.joinpath("assets", "logo-dark.png").is_file()
@@ -95,7 +100,9 @@ uv pip install --python /tmp/yoink-engine-release/bin/python dist/yoink_engine-*
 /tmp/yoink-engine-release/bin/yoink --version
 /tmp/yoink-engine-release/bin/yoink serve --help
 /tmp/yoink-engine-release/bin/python - <<'PY'
+import importlib.util
 import sys
+
 import yoink_engine.cli
 import yoink_engine.client
 import yoink_engine.daemon
@@ -103,13 +110,15 @@ import yoink_engine.diagnostics
 import yoink_engine.service
 
 assert "textual" not in sys.modules, "engine imported textual"
-assert not any(m == "yoinktui" or m.startswith("yoinktui.") for m in sys.modules)
+assert importlib.util.find_spec("textual") is None, "Textual was installed"
+assert importlib.util.find_spec("yoinktui") is None, "yoinktui was installed"
 print("engine-only imports: OK")
 PY
 ```
 
-CI runs equivalent workspace build/install/entry-point/package-data/import checks
-in the `packaging` job on every push/PR.
+CI runs equivalent workspace build/install/entry-point/package-data/version/
+import checks for both the combined and engine-only wheels in the `packaging`
+job on every push/PR.
 
 ## 4. v1.1 manual pre-release QA
 
@@ -150,10 +159,13 @@ git push origin vX.Y.Z
 
 The tag triggers `.github/workflows/release.yml`, which:
 
+- verifies the tag matches the `version` in both workspace
+  `pyproject.toml` files before building anything;
 - builds workspace sdists + wheels with
   `uv build --all-packages --out-dir dist`;
-- installs both wheels into a fresh venv and runs version/entry-point/
-  package-data/engine-module smoke checks;
+- installs the combined wheels and the engine-only wheel into fresh venvs and
+  runs version/entry-point/package-data/engine-module smoke checks without
+  Textual/TUI in the engine-only venv;
 - uploads `dist/*` as artifacts and creates the GitHub Release;
 - publishes `dist/*` through the configured PyPI trusted-publishing step
   (currently `continue-on-error`; verify both `yoink-engine` and `yoinktui`

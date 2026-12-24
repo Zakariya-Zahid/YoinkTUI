@@ -1,14 +1,15 @@
 # Module 11 — Packaging, Release & Distribution
 
-> Status: 🟡 v1.0 stable; v1.1 dual-package release prep in progress · Phase:
-> 0/6 · Primary files: `pyproject.toml`, `packages/engine/pyproject.toml`,
-> `dist/`, `.github/workflows/release.yml`, `docs/RELEASING.md`, `SECURITY.md`
+> Status: 🟡 v1.0 stable; v1.1 release prepared (manual QA/tag/publish pending)
+> · Phase: 0/6 · Primary files: `pyproject.toml`,
+> `packages/engine/pyproject.toml`, `dist/`, `.github/workflows/release.yml`,
+> `docs/RELEASING.md`, `SECURITY.md`
 >
-> WS 11.6 is partially complete: workspace dual-wheel build/CI, install notes,
-> and release docs are in place; release notes/version bump `1.1.0`, clean-env
-> verification on all platforms, and tag/publish remain. v1.2 adds WS 11.7
-> sidecar/bundled-engine packaging; v2.0 adds WS 11.8 desktop installers and
-> updates.
+> WS 11.6 release preparation is complete: workspace dual-wheel builds,
+> combined + engine-only fresh-venv checks, version/notes/docs updates, and
+> install notes are in place; remaining work is cross-platform manual QA and
+> v1.1.0 tag/publish. v1.2 adds WS 11.7 sidecar/bundled-engine packaging; v2.0
+> adds WS 11.8 desktop installers and updates.
 
 ## 1. Purpose
 
@@ -24,20 +25,25 @@ channels.
   workspace `yoink-engine`) with `uv_build`. `uv build --all-packages --out-dir
   dist` produces both sdists + wheels; root `pyproject.toml` still declares
   `yoink-engine` as a workspace dependency for locking/sync.
-- Versions are currently `1.0.1` for root `yoinktui` (upstream v1.0.1
-  thumbnail-renderer maintenance release) and `1.0.0` for the new `yoink-engine`
-  workspace package; each `__init__.__version__` reads its package metadata via
-  `importlib.metadata`. Both are bumped to `1.1.0` together at v1.1 release time.
+- Versions are `1.1.0` for both root `yoinktui` and the `yoink-engine` workspace
+  package; each `__init__.__version__` reads its package metadata via
+  `importlib.metadata`, and `tests/test_packaging.py` enforces that both
+  packages report the same release version. `uv.lock` reflects both `1.1.0`
+  workspace entries.
 - First public release is v1.0.0 with `Development Status :: 5 -
   Production/Stable`; `yoink-engine` uses `4 - Beta` during v1.1.
 - `CHANGELOG.md`, `LICENSE` (MIT), classifiers, keywords, and project URLs are
   in place.
 - The `yoinktui` wheel contains `tui/app.tcss` and logo assets; the engine wheel
-  contains the standalone `yoink_engine` modules. CI's `packaging` job installs
-  both wheels into a fresh venv, verifies `yoinktui --version`/`--print-config`,
+  contains the standalone `yoink_engine` modules with no runtime dependencies.
+  CI's `packaging` job builds both workspace packages, installs the combined
+  wheels into a fresh venv and verifies `yoinktui --version`/`--print-config`,
   `yoink --version`/`--help`, `yoink serve --help`, `yoink --doctor`, package
-  data, and engine module imports. `release.yml` builds both workspace packages
-  and publishes both wheels/sdists.
+  data, matching package versions, and engine module imports; it installs the
+  engine-only wheel into a second fresh venv and verifies the `yoink` entry
+  point and imports without Textual or `yoinktui` present. `release.yml`
+  performs the same combined + engine-only verification before publishing both
+  wheels/sdists.
 - `yoinktui --doctor` and `yoink --doctor` report dependency versions, config
   paths, download dir writability, engine/protocol versions, logs/socket, and
   redacted diagnostics.
@@ -109,25 +115,34 @@ sidecar packaging and desktop installers are planned in v1.2/v2.0 (WS 11.7 and
 - [x] SECURITY.md with a vulnerability reporting path.
 
 ### WS 11.6 — v1.1 release preparation — **[P0]**
-- [ ] Prepare `[1.1.0] — "Engine Foundation"` release notes covering the
+- [x] Prepare `[1.1.0] — "Engine Foundation"` release notes covering the
       standalone engine, engine CLI/SDK, local daemon/RPC, diagnostics, Windows
       process control/CI, hooks/concurrency, and preserved legacy TUI behavior.
-      (`CHANGELOG.md` has the draft `[Unreleased]` scope documented; versions
-      are still `1.0.1`/`1.0.0` until release-time bump.)
+      (`CHANGELOG.md` promoted to `[1.1.0]` with comparison links; both package
+      versions and `uv.lock` are `1.1.0`.)
 - [x] Update workspace build/CI packaging to include `yoink_engine`
       service/protocol/client/CLI modules and legacy `yoinktui` packages; the
       fresh-venv install verifies `yoinktui --version`, `yoink --version`,
-      `yoink --help`, `yoink --doctor`, `yoink serve --help`, package data, and
-      engine imports (CI `packaging` job; local wheel build verified).
+      `yoink --help`, `yoink --doctor`, `yoink serve --help`, package data,
+      matching package versions, and engine imports. Packaging also verifies an
+      engine-only wheel in a separate venv without Textual/`yoinktui` (CI
+      `packaging` job and `release.yml`; local wheel build + clean-env checks
+      verified on Linux).
 - [~] Confirm the fresh-venv/legacy CLI smoke matrix on Linux/macOS/Windows at
-      release time (Linux verified locally/CI; macOS packaging + Windows clean
-      install still part of release QA).
+      release time (Linux combined + engine-only clean-env checks and isolated
+      legacy CLI/daemon smoke verified locally; macOS/Windows clean-env runtime
+      QA remains release QA).
 - [x] Publish Windows installation and platform-limitation notes; document
       optional systemd user-unit/launchd daemon startup examples.
-- [x] Update `docs/RELEASING.md` (remove stale “not on PyPI” wording) and add
-      v1.1 workspace build/manual QA/pre-release checks.
-- [ ] Confirm upgrade/install from v1.0.0/v1.0.1 works, tag `v1.1.0`, and
-      verify the release workflow publishes cleanly only after the gate passes.
+- [x] Update `docs/RELEASING.md` (remove stale “not on PyPI” wording), add
+      v1.1 workspace build/manual QA/pre-release checks, and document
+      engine-only wheel verification.
+- [x] Confirm legacy v1.0.0/v1.0.1 config/queue/history compatibility in
+      automated upgrade tests and local isolated clean-env smoke (both legacy
+      and engine paths loaded seeded v1 data).
+- [ ] Confirm published upgrade/install from v1.0.0/v1.0.1, tag `v1.1.0`, and
+      verify the release workflow publishes cleanly only after the gate and
+      manual QA pass.
 
 ### WS 11.7 — v1.2 sidecar packaging & adoption release — **[P0]**
 - [ ] Define release artifacts: `yoink-engine` wheel/package + legacy/updated

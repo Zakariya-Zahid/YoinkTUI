@@ -29,10 +29,10 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
   artifacts upload on failure. A Windows job runs `tests/backend
   tests/engine tests/test_cli.py tests/test_packaging.py` (including engine
   service, process control, and named-pipe IPC); `tests/engine/test_windows_ipc.py`
-  is skipped on POSIX. The packaging job builds both workspace wheels, installs
-  them in a clean venv, and verifies `yoinktui`/`yoink` entry points, package
-  data, and engine modules. External Linux/macOS/Windows CI and packaging are
-  green (run `51541076065`).
+  is skipped on POSIX. The packaging job builds both workspace wheels, checks
+  combined and engine-only fresh-venv installs (entry points, package data,
+  matching versions, and Textual/TUI-free engine imports). External
+  Linux/macOS/Windows CI and packaging are green (run `51542029934`).
 - `tests/engine/` covers protocol parsing/validation/forbidden params, Unix
   socket and Windows named-pipe framing/limits/permissions, daemon sessions and
   handshake/version/slow-client/concurrent-client behavior, `EngineService`
@@ -52,8 +52,8 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
   backed by tests.
 - Coverage is measured via `coverage.py`/`pytest-cov` with `[tool.coverage]`
   config (`source = ["yoink_engine", "yoinktui"]`, overall gate ≥ 60%, engine
-  package gate ≥ 80%). Local verification: total coverage ~83%, engine
-  coverage ~88%; `476 passed, 3 skipped` on Linux (skips are Windows-only);
+  package gate ≥ 80%). Local verification: total coverage 83.1%, engine
+  coverage 88%; `477 passed, 3 skipped` on Linux (skips are Windows-only);
   Linux/macOS/Windows CI and the wheel-packaging job are green.
 
 ## 3. Goals
@@ -118,7 +118,7 @@ keep the codebase healthy as modules grow. This module **blocks** Phase 1 work.
 - [x] Add `windows-latest` to CI for core tests, engine service, process
       control, and named-pipe IPC (keep Linux/macOS as full snapshot jobs;
       Windows runs the non-snapshot core/engine/CLI/packaging set). Confirmed
-      green in run `51541076065`.
+      green in run `51542029934`.
 - [x] Add integration tests for Unix socket and Windows named pipe transports:
       handshake/version mismatch, commands/events, malformed/oversized
       messages, slow clients, concurrent clients, idle timeout, shutdown.

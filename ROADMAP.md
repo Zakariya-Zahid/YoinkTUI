@@ -127,7 +127,7 @@ The first public release and tag remain v1.0.0.
 - [x] TLS Impersonation (`--impersonate`) and actionable HTTP 403 guidance.
 - [x] Packaging & Release automation (v1.0.0 bump, Production/Stable classifier, `.github/workflows/release.yml`, `SECURITY.md`).
 
-### v1.1.0 — "Engine Foundation" — 🟡 in progress (implementation + local gates green; release QA/tag pending)
+### v1.1.0 — "Engine Foundation" — 🟡 release prepared (local gates/wheels verified; manual QA/tag/publish pending)
 **Standalone engine, local API, and platform/diagnostics foundation before any GUI or remote surface.**
 
 - [x] Standalone `EngineService` + local daemon/IPC (`yoink serve`/`yoinkd`,
@@ -154,8 +154,12 @@ The first public release and tag remain v1.0.0.
       ([ADR 0002](docs/adr/0002-local-engine-multi-client.md),
       [ADR 0003](docs/adr/0003-engine-first-product-split.md)).
 
-Release work still open: external Linux/macOS/Windows CI confirmation and
-manual QA, release notes/version bump to `1.1.0`, and tag/publish. See
+Release preparation is complete in the repository: both workspace packages are
+versioned `1.1.0`, `uv.lock`/`CHANGELOG.md`/roadmap/`SECURITY.md`/release docs
+are updated, the full local gate passes, and combined plus engine-only wheels
+were verified in clean environments. Implementation CI is green on
+Linux/macOS/Windows. Still open: manual QA on target platforms, then tag
+`v1.1.0` and publish. See
 [`docs/plans/v1.1.0-foundation.md`](docs/plans/v1.1.0-foundation.md) for scope,
 milestones, exit criteria, and the manual QA matrix. GUI/web clients are
 explicitly out of scope; they start after this foundation.

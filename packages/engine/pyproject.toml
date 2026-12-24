@@ -1,6 +1,6 @@
 [project]
 name = "yoink-engine"
-version = "1.0.0"
+version = "1.1.0"
 description = "Standalone local download engine, daemon, CLI, and client SDK for Yoink"
 readme = "README.md"
 license = "MIT"

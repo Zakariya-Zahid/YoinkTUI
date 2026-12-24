@@ -12,6 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify tag matches workspace package versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          test -n "$tag"
+          grep -Fxq "version = \"$tag\"" pyproject.toml
+          grep -Fxq "version = \"$tag\"" packages/engine/pyproject.toml
+
       - name: Install uv
         uses: astral-sh/setup-uv@v6
         with:
@@ -33,10 +40,13 @@ jobs:
           /tmp/release-venv/bin/yoink --version
           /tmp/release-venv/bin/yoink --help
           /tmp/release-venv/bin/yoink serve --help
+          /tmp/release-venv/bin/yoink --print-config | head -20
           /tmp/release-venv/bin/yoink --doctor || true
           /tmp/release-venv/bin/python - <<'PY'
+          from importlib.metadata import version
           from importlib.resources import files
 
+          assert version("yoinktui") == version("yoink-engine")
           pkg = files("yoinktui")
           assert pkg.joinpath("tui", "app.tcss").is_file(), "Missing CSS"
           assert pkg.joinpath("assets", "logo-dark.png").is_file(), "Missing assets"
@@ -48,6 +58,31 @@ jobs:
           import yoink_engine.service
 
           print("All release data files and engine modules verified.")
+          PY
+
+          uv venv /tmp/release-engine-venv --python 3.12
+          uv pip install --python /tmp/release-engine-venv/bin/python dist/yoink_engine-*.whl
+          /tmp/release-engine-venv/bin/yoink --version
+          /tmp/release-engine-venv/bin/yoink serve --help
+          /tmp/release-engine-venv/bin/yoink --doctor || true
+          /tmp/release-engine-venv/bin/python - <<'PY'
+          import importlib.util
+          import sys
+
+          import yoink_engine.cli
+          import yoink_engine.client
+          import yoink_engine.daemon
+          import yoink_engine.diagnostics
+          import yoink_engine.service
+
+          assert "textual" not in sys.modules, "engine wheel imported Textual"
+          assert importlib.util.find_spec("textual") is None, "Textual was installed"
+          assert importlib.util.find_spec("yoinktui") is None, "yoinktui was installed"
+          assert not any(
+              module == "yoinktui" or module.startswith("yoinktui.")
+              for module in sys.modules
+          ), "engine wheel imported yoinktui"
+          print("Engine-only wheel verified without Textual/TUI.")
           PY
 
       - name: Upload dist artifacts

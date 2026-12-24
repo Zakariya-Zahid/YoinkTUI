@@ -169,8 +169,8 @@ Response `result` (shape; additive fields allowed):
 {
   "protocol_version": 1,
   "protocol_minor": 0,
-  "engine_version": "1.0.0",
-  "server_version": "1.0.0",
+  "engine_version": "1.1.0",
+  "server_version": "1.1.0",
   "capabilities": {
     "platform": "linux",
     "python": "3.12.4",

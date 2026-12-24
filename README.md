@@ -613,17 +613,20 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, format,
 mypy, tests, and coverage gates on Linux and macOS for Python 3.12 and 3.13; a
 Windows job runs the core, engine, process-control, and named-pipe IPC tests;
 and a packaging job installs both workspace wheels in a clean venv and verifies
-`yoinktui`/`yoink` entry points, package data, and engine modules. The release
-checklist lives in [`docs/RELEASING.md`](docs/RELEASING.md).
+`yoinktui`/`yoink` entry points, matching versions, package data, and engine
+modules, plus an engine-only wheel in a separate venv with no Textual or
+`yoinktui` installed. The release checklist lives in
+[`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) and the per-module plans in
-[docs/plans/](docs/plans/README.md). **v1.1.0 "Engine Foundation"** is in
-progress: the standalone `yoink_engine` service, local daemon/IPC, `yoink`
-CLI/SDK, diagnostics, hooks, concurrency, and Windows process control are
-implemented with local gates green; release QA, changelog/version bump, and
-tagging remain. See the
+[docs/plans/](docs/plans/README.md). **v1.1.0 "Engine Foundation"** is release
+prepared: both packages are versioned `1.1.0`, the standalone `yoink_engine`
+service, local daemon/IPC, `yoink` CLI/SDK, diagnostics, hooks, concurrency,
+and Windows process control are implemented, and the local gate plus combined
+and engine-only clean-env wheel checks pass. Manual QA, the `v1.1.0` tag, and
+publication remain. See the
 [v1.1.0 release plan](docs/plans/v1.1.0-foundation.md). Full TUI adoption and
 sidecar packaging follow in **v1.2 "Adoption"**, and **v2.0 Yoink Desktop**
 builds the GUI on the same local engine.

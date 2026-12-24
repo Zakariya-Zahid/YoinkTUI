@@ -3,12 +3,13 @@
 ## Supported Versions
 
 Security updates target the latest stable release line. `1.1.x` is the current
-engine-foundation development line preparing for release; `1.0.x` remains
-supported during the transition.
+engine-foundation release line (v1.1.0 is prepared in the repository; the
+version tag and registry publication remain pending); `1.0.x` remains supported
+during the transition.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.1.x (in development) | :white_check_mark: |
+| 1.1.x   | :white_check_mark: |
 | 1.0.x   | :white_check_mark: |
 | < 1.0   | :x:                |
 

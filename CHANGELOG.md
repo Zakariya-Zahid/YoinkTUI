@@ -4,10 +4,10 @@ All notable changes to Yoink (Yoink Engine and Yoink TUI) are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — v1.1.0 "Engine Foundation" (in progress)
+## [1.1.0] — "Engine Foundation" — 2026-12-24
 
-Draft release notes; `yoinktui` remains at `1.0.1` and the new `yoink-engine`
-package starts at `1.0.0` until release prep. Legacy `yoinktui` behavior
+v1.1.0 introduces the standalone Yoink Engine and local API while keeping the
+v1 terminal app functional and behavior-compatible. Legacy `yoinktui` behavior
 (including the v1.0.1 thumbnail renderer fix, now exposed via the shared
 `image_mode` setting) and v1.0/v1.0.1 config/queue/history paths remain
 compatible.
@@ -72,7 +72,10 @@ compatible.
   compatibility/security/import boundaries, Windows named-pipe helpers), POSIX
   cancel-while-paused and process-group cleanup tests, Windows `windows-latest`
   CI job, coverage tooling and gates (overall ≥ 60%, engine ≥ 80%), and
-  dual-wheel workspace build/install verification (`uv build --all-packages`).
+  dual-wheel workspace build/install verification (`uv build --all-packages`)
+  with combined and engine-only fresh-venv checks (the engine wheel installs
+  and imports without Textual or `yoinktui`), and tag/version validation in
+  the tag-triggered release workflow.
 
 ### Changed
 
@@ -275,7 +278,8 @@ and 11 is in place.
 - Thumbnail rendering through `textual-image`.
 - Cookies, proxy, and extra yt-dlp argument passthrough.
 
-[Unreleased]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/Zakariya-Zahid/YoinkTUI/compare/v0.2.0...v0.3.0
