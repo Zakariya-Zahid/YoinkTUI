@@ -17,6 +17,7 @@ import select
 import socket
 import stat
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -48,6 +49,20 @@ class Stream:
 # ---------------------------------------------------------------------------
 # POSIX Unix domain sockets
 # ---------------------------------------------------------------------------
+
+
+def _create_unix_socket() -> socket.socket:
+    """Create a POSIX stream socket (Windows uses named pipes instead)."""
+    if sys.platform == "win32":  # pragma: no cover - POSIX-only transport
+        raise RuntimeError("Unix domain sockets are unavailable on Windows")
+    return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+
+
+def _current_uid() -> int | None:
+    """Return the effective POSIX user id, or ``None`` on Windows."""
+    if sys.platform == "win32":  # pragma: no cover - POSIX-only transport
+        return None
+    return os.getuid()
 
 
 class UnixStream(Stream):
@@ -144,7 +159,7 @@ class UnixServer:
                 self.path.parent.chmod(0o700)
         if self.path.exists() or self.path.is_symlink():
             self._cleanup_stale()
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock = _create_unix_socket()
         try:
             sock.bind(str(self.path))
             with contextlib.suppress(OSError):
@@ -168,7 +183,7 @@ class UnixServer:
                 reason="invalid_config",
                 action="Choose another --socket path.",
             )
-        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        probe = _create_unix_socket()
         probe.settimeout(0.25)
         try:
             probe.connect(str(target))
@@ -207,7 +222,8 @@ class UnixServer:
                 return None
             stream = UnixStream(conn)
             uid = stream.peer_uid()
-            if uid is not None and uid != os.getuid():
+            current_uid = _current_uid()
+            if uid is not None and current_uid is not None and uid != current_uid:
                 stream.close()
                 if time.monotonic() >= deadline:
                     return None
@@ -235,12 +251,12 @@ class UnixClientStream(UnixStream):
 # Windows named pipes (ctypes, standard library only)
 # ---------------------------------------------------------------------------
 
-if os.name == "nt":  # pragma: no cover - exercised on Windows CI
+if sys.platform == "win32":  # pragma: no cover - exercised on Windows CI
     import ctypes
     from ctypes import wintypes
 
-    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
-    _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 
     GENERIC_READ = 0x80000000
     GENERIC_WRITE = 0x40000000
@@ -544,7 +560,7 @@ if os.name == "nt":  # pragma: no cover - exercised on Windows CI
             )
             if handle in (None, INVALID_HANDLE_VALUE, 0):
                 raise OSError(
-                    ctypes.get_last_error(),  # type: ignore[attr-defined]
+                    ctypes.get_last_error(),
                     "CreateNamedPipeW failed",
                 )
             return handle
@@ -561,7 +577,7 @@ if os.name == "nt":  # pragma: no cover - exercised on Windows CI
                 handle = self._pending_handle
             ok = _kernel32.ConnectNamedPipe(handle, None)
             if not ok:
-                error = ctypes.get_last_error()  # type: ignore[attr-defined]
+                error = ctypes.get_last_error()
                 if error not in (ERROR_PIPE_CONNECTED, 5):  # 5 = ERROR_ACCESS_DENIED after close
                     with self._lock:
                         if self._pending_handle == handle:
@@ -609,7 +625,7 @@ if os.name == "nt":  # pragma: no cover - exercised on Windows CI
             )
             if handle not in (None, INVALID_HANDLE_VALUE, 0):
                 return WinPipeStream(handle)
-            error = ctypes.get_last_error()  # type: ignore[attr-defined]
+            error = ctypes.get_last_error()
             if error in (ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY) and time.monotonic() < deadline:
                 if error == ERROR_PIPE_BUSY:
                     wait_ms = int(min(250, max(1, (deadline - time.monotonic()) * 1000)))
@@ -634,7 +650,7 @@ def default_socket_path(config: Any | None = None, override: str | Path | None =
         configured = str(override).strip()
     elif config is not None and config.socket_path:
         configured = str(config.socket_path).strip()
-    if os.name == "nt":  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         if configured:
             if configured.startswith("\\\\.\\pipe\\"):
                 return configured
@@ -658,15 +674,15 @@ def default_socket_path(config: Any | None = None, override: str | Path | None =
 
 
 def create_server(path: str | Path) -> Any:
-    if os.name == "nt":  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         return WindowsPipeServer(path)
     return UnixServer(path)
 
 
 def connect_stream(path: str | Path, *, timeout: float = 5.0) -> Stream:
-    if os.name == "nt":  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         return connect_win_pipe(path, timeout=timeout)
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock = _create_unix_socket()
     sock.settimeout(timeout)
     try:
         sock.connect(str(path))

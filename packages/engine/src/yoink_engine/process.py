@@ -20,14 +20,13 @@ import subprocess
 import sys
 from typing import Any
 
-_IS_WINDOWS = os.name == "nt"
 _PROCESS_SUSPEND_RESUME = 0x0800
 _TH32CS_SNAPPROCESS = 0x00000002
 
 
 def subprocess_start_options() -> dict[str, Any]:
     """Keyword arguments for :class:`subprocess.Popen` child isolation."""
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
             subprocess, "CREATE_NO_WINDOW", 0
         )
@@ -38,7 +37,7 @@ def subprocess_start_options() -> dict[str, Any]:
 def child_environment() -> dict[str, str]:
     """Environment for yt-dlp/ffmpeg children (UTF-8 friendly)."""
     env = dict(os.environ)
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         env.setdefault("PYTHONUTF8", "1")
         env.setdefault("PYTHONIOENCODING", "utf-8")
     return env
@@ -46,30 +45,30 @@ def child_environment() -> dict[str, str]:
 
 def supports_pause_resume() -> bool:
     """Whether the current platform can suspend and resume a download."""
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         return _windows_ntdll() is not None
     return hasattr(signal, "SIGSTOP") and hasattr(os, "killpg")
 
 
 # ---------------------------------------------------------------------------
-# Windows helpers (only called when os.name == "nt")
+# Windows helpers (only called when sys.platform == "win32")
 # ---------------------------------------------------------------------------
 
 
 def _windows_ntdll() -> Any | None:  # pragma: no cover - Windows-only
-    if not _IS_WINDOWS:
+    if sys.platform != "win32":
         return None
     try:
         import ctypes
 
-        return ctypes.WinDLL("ntdll")  # type: ignore[attr-defined]
+        return ctypes.WinDLL("ntdll")
     except Exception:
         return None
 
 
 def _windows_process_ids(pid: int) -> list[int]:  # pragma: no cover - Windows-only
     """Return ``pid`` and all descendant process ids using Toolhelp32."""
-    if not _IS_WINDOWS:
+    if sys.platform != "win32":
         return [pid]
     import ctypes
     from ctypes import wintypes
@@ -88,7 +87,7 @@ def _windows_process_ids(pid: int) -> list[int]:  # pragma: no cover - Windows-o
             ("szExeFile", wintypes.WCHAR * 260),
         ]
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
     kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
     kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
@@ -127,7 +126,7 @@ def _windows_process_ids(pid: int) -> list[int]:  # pragma: no cover - Windows-o
 
 
 def _windows_suspend_resume(pid: int, *, resume: bool) -> bool:  # pragma: no cover
-    if not _IS_WINDOWS:
+    if sys.platform != "win32":
         return False
     import ctypes
     from ctypes import wintypes
@@ -135,7 +134,7 @@ def _windows_suspend_resume(pid: int, *, resume: bool) -> bool:  # pragma: no co
     ntdll = _windows_ntdll()
     if ntdll is None:
         return False
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -183,7 +182,7 @@ def _windows_terminate_tree(proc: subprocess.Popen[str]) -> None:  # pragma: no 
 
 def _send_pid_signal(pid: int, sig: int) -> bool:
     """Send ``sig`` to a POSIX process group (falling back to the pid)."""
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         return False
     try:
         pgid = os.getpgid(pid)
@@ -199,7 +198,7 @@ def _send_pid_signal(pid: int, sig: int) -> bool:
 
 def pause_process_tree(pid: int) -> bool:
     """Suspend a process and its descendants. Returns whether it succeeded."""
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         return _windows_pause_tree(pid)
     if not hasattr(signal, "SIGSTOP"):
         return False
@@ -208,7 +207,7 @@ def pause_process_tree(pid: int) -> bool:
 
 def resume_process_tree(pid: int) -> bool:
     """Resume a previously suspended process tree."""
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         return _windows_resume_tree(pid)
     if not hasattr(signal, "SIGCONT"):
         return False
@@ -219,7 +218,7 @@ def terminate_process(proc: subprocess.Popen[str]) -> bool:
     """Send a non-blocking termination request to a process tree."""
     if proc.poll() is not None:
         return False
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         try:
             proc.terminate()
             return True
@@ -239,7 +238,7 @@ def stop_process(proc: subprocess.Popen[str], *, grace: float = 5.0) -> None:
     if proc.poll() is not None:
         return
 
-    if _IS_WINDOWS:  # pragma: no cover - Windows-only
+    if sys.platform == "win32":  # pragma: no cover - Windows-only
         _windows_terminate_tree(proc)
         with contextlib.suppress(subprocess.TimeoutExpired, OSError):
             proc.wait(timeout=grace)

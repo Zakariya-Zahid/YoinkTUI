@@ -13,13 +13,14 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
 from yoink_engine.config import data_dir
 from yoink_engine.errors import EngineError
 
-if os.name == "nt":  # pragma: no cover - platform-specific
+if sys.platform == "win32":  # pragma: no cover - platform-specific
     import msvcrt
 else:
     import fcntl
@@ -79,7 +80,7 @@ class StoreLock:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
-        if os.name == "nt" and os.fstat(fd).st_size == 0:  # pragma: no cover - Windows-only
+        if sys.platform == "win32" and os.fstat(fd).st_size == 0:  # pragma: no cover - Windows-only
             # msvcrt.locking() locks a byte range that must exist in the file.
             with contextlib.suppress(OSError):
                 os.write(fd, b"\0")
@@ -123,17 +124,17 @@ class StoreLock:
 
     @staticmethod
     def _try_lock(fd: int) -> None:
-        if os.name == "nt":  # pragma: no cover - Windows-only
+        if sys.platform == "win32":  # pragma: no cover - Windows-only
             os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
         else:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     @staticmethod
     def _unlock(fd: int) -> None:
-        if os.name == "nt":  # pragma: no cover - Windows-only
+        if sys.platform == "win32":  # pragma: no cover - Windows-only
             os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
             fcntl.flock(fd, fcntl.LOCK_UN)
 

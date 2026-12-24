@@ -1353,16 +1353,13 @@ class LibraryScreen(Screen):
 
     @staticmethod
     def _open_path(path: Path) -> None:
-        if sys.platform == "darwin":
-            cmd = ["open", str(path)]
-        elif sys.platform.startswith("win"):
+        if sys.platform == "win32":
             with contextlib.suppress(Exception):
                 import os
 
-                os.startfile(str(path))  # type: ignore[attr-defined]
+                os.startfile(str(path))
             return
-        else:
-            cmd = ["xdg-open", str(path)]
+        cmd = ["open", str(path)] if sys.platform == "darwin" else ["xdg-open", str(path)]
         with contextlib.suppress(OSError):
             subprocess.Popen(
                 cmd,
