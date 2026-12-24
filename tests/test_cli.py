@@ -15,6 +15,13 @@ from yoinktui.backend.ytdlp import DependencyReport, DependencyStatus
 def _isolate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    report = DependencyReport(
+        (
+            DependencyStatus("yt-dlp", "/usr/bin/yt-dlp", "2026.08.19", True),
+            DependencyStatus("ffmpeg", "/usr/bin/ffmpeg", "7.1", True),
+        )
+    )
+    monkeypatch.setattr("yoinktui.cli.check_dependencies", lambda: report)
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:

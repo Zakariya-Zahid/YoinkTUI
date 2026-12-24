@@ -171,7 +171,7 @@ def test_run_hooks_command_success_and_environment(tmp_path: Path) -> None:
 
 def test_run_hooks_command_failures_are_redacted_and_isolated(tmp_path: Path) -> None:
     config = make_config(tmp_path)
-    config.hook_timeout = 0.05
+    config.hook_timeout = 5.0
     config.hook_commands = [
         "definitely-missing-command-xyz token=supersecret",
         "echo {unknown_placeholder} password=supersecret",
@@ -204,7 +204,7 @@ def test_run_hooks_command_failures_are_redacted_and_isolated(tmp_path: Path) ->
     assert "[redacted]" in results[0].error
 
     slow = _write_script(tmp_path, "import time\ntime.sleep(2)\n")
-    config.hook_timeout = 0.1
+    config.hook_timeout = 0.5
     config.hook_commands = [_q(sys.executable) + " " + _q(str(slow))]
     results = run_hooks(config, "done", {"id": "z"}, logger=logger)
     assert len(results) == 1

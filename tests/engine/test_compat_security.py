@@ -200,7 +200,15 @@ def test_legacy_cli_refuses_when_engine_lock_is_held(
 
     # With the lock released, the legacy headless dry-run works again.
     from yoinktui import cli as legacy_cli
+    from yoinktui.backend.ytdlp import DependencyReport, DependencyStatus
 
+    report = DependencyReport(
+        (
+            DependencyStatus("yt-dlp", "/usr/bin/yt-dlp", "2026.08.19", True),
+            DependencyStatus("ffmpeg", "/usr/bin/ffmpeg", "7.1", True),
+        )
+    )
+    monkeypatch.setattr(legacy_cli, "check_dependencies", lambda: report)
     monkeypatch.setattr(legacy_cli, "probe", lambda url, **kw: make_media_info(url=url))
     assert legacy_main(["--no-log", "--dry-run", "https://example.com/watch?v=unlocked"]) == 0
     output = capsys.readouterr().out
