@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+import tempfile
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -40,8 +42,27 @@ def service_factory(tmp_path: Path) -> Callable[..., EngineService]:
 
 
 @pytest.fixture
+def short_socket() -> Iterator[Callable[[str], Path]]:
+    """Return short POSIX socket paths.
+
+    macOS limits ``AF_UNIX`` paths to roughly 103 bytes, while pytest's
+    ``tmp_path`` can easily exceed that for nested test names.
+    """
+    base = Path(tempfile.mkdtemp(prefix="yoink-", dir="/tmp" if os.name != "nt" else None))
+
+    def _path(name: str = "engine.sock") -> Path:
+        return base / name
+
+    try:
+        yield _path
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.fixture
 def daemon_factory(
     tmp_path: Path,
+    short_socket: Callable[[str], Path],
 ) -> Iterator[Callable[..., tuple[EngineDaemon, str, EngineService]]]:
     daemons: list[EngineDaemon] = []
 
@@ -59,7 +80,7 @@ def daemon_factory(
         elif os.name == "nt":
             endpoint = rf"\\.\pipe\yoink-test-{os.getpid()}-{uuid.uuid4().hex[:8]}"
         else:
-            endpoint = tmp_path / "engine.sock"
+            endpoint = short_socket()
         daemon = EngineDaemon(
             cfg,
             socket_path=endpoint,

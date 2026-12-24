@@ -6,6 +6,7 @@ import os
 import socket
 import stat
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -48,8 +49,10 @@ def test_default_socket_path_precedence(tmp_path: Path, monkeypatch: pytest.Monk
     assert default_socket_path(blank) == str(tmp_path / "run" / "yoink" / "engine.sock")
 
 
-def test_unix_server_socket_permissions_and_cleanup(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_unix_server_socket_permissions_and_cleanup(
+    short_socket: Callable[[str], Path],
+) -> None:
+    path = short_socket()
     server = UnixServer(path)
     try:
         assert path.exists()
@@ -62,8 +65,8 @@ def test_unix_server_socket_permissions_and_cleanup(tmp_path: Path) -> None:
     server.close()
 
 
-def test_create_server_factory(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_create_server_factory(short_socket: Callable[[str], Path]) -> None:
+    path = short_socket()
     server = create_server(path)
     try:
         assert isinstance(server, UnixServer)
@@ -72,8 +75,8 @@ def test_create_server_factory(tmp_path: Path) -> None:
         server.close()
 
 
-def test_live_socket_refuses_second_server(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_live_socket_refuses_second_server(short_socket: Callable[[str], Path]) -> None:
+    path = short_socket()
     first = UnixServer(path)
     try:
         with pytest.raises(EngineError) as excinfo:
@@ -85,8 +88,8 @@ def test_live_socket_refuses_second_server(tmp_path: Path) -> None:
         first.close()
 
 
-def test_stale_socket_is_replaced(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_stale_socket_is_replaced(short_socket: Callable[[str], Path]) -> None:
+    path = short_socket()
     stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     stale.bind(str(path))
     stale.close()
@@ -120,13 +123,13 @@ def test_symlink_path_to_nothing_is_replaced(tmp_path: Path) -> None:
     assert excinfo.value.code in ("invalid_config", "locked")
 
 
-def test_connect_stream_failure(tmp_path: Path) -> None:
+def test_connect_stream_failure(short_socket: Callable[[str], Path]) -> None:
     with pytest.raises(ConnectionError):
-        connect_stream(tmp_path / "missing.sock", timeout=0.1)
+        connect_stream(short_socket("missing.sock"), timeout=0.1)
 
 
-def test_stream_round_trip_framing_and_peer_uid(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_stream_round_trip_framing_and_peer_uid(short_socket: Callable[[str], Path]) -> None:
+    path = short_socket()
     server = UnixServer(path)
     accepted: list[object] = []
     ready = threading.Event()
@@ -165,8 +168,8 @@ def test_stream_round_trip_framing_and_peer_uid(tmp_path: Path) -> None:
         server.close()
 
 
-def test_stream_readline_timeout_and_limits(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_stream_readline_timeout_and_limits(short_socket: Callable[[str], Path]) -> None:
+    path = short_socket()
     server = UnixServer(path)
     accepted: list[object] = []
 
@@ -193,8 +196,10 @@ def test_stream_readline_timeout_and_limits(tmp_path: Path) -> None:
         server.close()
 
 
-def test_stream_close_is_idempotent_and_writes_fail(tmp_path: Path) -> None:
-    path = tmp_path / "engine.sock"
+def test_stream_close_is_idempotent_and_writes_fail(
+    short_socket: Callable[[str], Path],
+) -> None:
+    path = short_socket()
     server = UnixServer(path)
 
     def _accept() -> None:
@@ -216,7 +221,7 @@ def test_stream_close_is_idempotent_and_writes_fail(tmp_path: Path) -> None:
         server.close()
 
 
-def test_accept_after_close_returns_none(tmp_path: Path) -> None:
-    server = UnixServer(tmp_path / "engine.sock")
+def test_accept_after_close_returns_none(short_socket: Callable[[str], Path]) -> None:
+    server = UnixServer(short_socket())
     server.close()
     assert server.accept(timeout=0.05) is None

@@ -597,6 +597,7 @@ class _OneShotReporter:
         self._lock = threading.Lock()
         self._events: list[dict[str, Any]] = []
         self._item_ids: set[str] = set()
+        self._terminal_items: set[str] = set()
         self._printed_seqs: set[int] = set()
         self._last_progress = 0.0
 
@@ -635,6 +636,25 @@ class _OneShotReporter:
                     self._emit_locked(envelope)
                     self._events.remove(envelope)
 
+    def ensure_terminal(self, item_id: str, data: dict[str, Any]) -> None:
+        """Emit a terminal event if it was missed before a snapshot wait returned."""
+        with self._lock:
+            if item_id in self._terminal_items:
+                return
+            status = str(data.get("status") or "")
+            if status == "done":
+                event = "done"
+            elif status in ("failed", "interrupted"):
+                event = "failed"
+            elif status == "cancelled":
+                event = "cancelled"
+            else:
+                return
+            payload = dict(data)
+            if event == "done" and not payload.get("path") and payload.get("output_path"):
+                payload["path"] = payload["output_path"]
+            self._emit_locked({"event": event, "data": payload})
+
     def _emit_locked(self, envelope: dict[str, Any]) -> None:
         seq = envelope.get("seq")
         if isinstance(seq, int):
@@ -645,6 +665,11 @@ class _OneShotReporter:
         data = envelope.get("data") or {}
         if not isinstance(data, dict):
             data = {}
+        item_id = data.get("id")
+        if event in ("done", "failed", "cancelled") and isinstance(item_id, str):
+            if item_id in self._terminal_items:
+                return
+            self._terminal_items.add(item_id)
         if self.as_json:
             payload = {"event": event, **data}
             if isinstance(seq, int):
@@ -784,6 +809,7 @@ def _run_one_shot(args: argparse.Namespace, config: AppConfig, out: TextIO) -> i
                     exit_code = exit_code_for_error(exc)
                 continue
             reporter.flush()
+            reporter.ensure_terminal(item_id, data)
             terminal[item_id] = data
             status = str(data.get("status") or "")
             if status == "failed":

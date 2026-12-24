@@ -9,6 +9,7 @@ import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -729,6 +730,7 @@ def test_one_shot_failure_and_timeout_exit_codes(
     capsys: pytest.CaptureFixture[str],
     daemon_factory: Any,
     service_factory: Any,
+    short_socket: Callable[[str], Path],
 ) -> None:
     def failing(url: str, **kwargs: Any) -> Any:
         raise DownloadError("network down", ErrorReason.NETWORK)
@@ -737,7 +739,7 @@ def test_one_shot_failure_and_timeout_exit_codes(
     _daemon, endpoint, _svc = daemon_factory(
         service=failing_svc,
         config=failing_svc.config,
-        socket_path=tmp_path / "failing.sock",
+        socket_path=short_socket("failing.sock"),
     )
     code, out, err = run_cli(
         capsys, "--json", "--socket", endpoint, "download", "https://example.com/fail"
@@ -755,7 +757,7 @@ def test_one_shot_failure_and_timeout_exit_codes(
     _daemon2, endpoint2, _svc2 = daemon_factory(
         service=slow_svc,
         config=slow_svc.config,
-        socket_path=tmp_path / "slow.sock",
+        socket_path=short_socket("slow.sock"),
     )
     code, out, err = run_cli(
         capsys, "--socket", endpoint2, "download", "https://example.com/slow", "--timeout", "0.2"
@@ -797,3 +799,37 @@ def test_one_shot_keyboard_interrupt_cancels(
     assert code == cli.EXIT_CANCELLED
     assert client.cancelled == ["item-1"]
     assert client.closed is True
+
+
+def test_one_shot_reporter_emits_terminal_from_result(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeClient:
+        def add_event_listener(self, callback: Any) -> Any:
+            return lambda: None
+
+        def enqueue(self, url: str, **kwargs: Any) -> dict[str, Any]:
+            return {"id": "item-1"}
+
+        def wait_for_item(self, item_id: str, **kwargs: Any) -> dict[str, Any]:
+            return {
+                "id": item_id,
+                "title": "Demo",
+                "status": "done",
+                "output_path": "/tmp/out.mp4",
+            }
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(cli, "_open_one_shot_client", lambda args, config: FakeClient())
+    code, out, err = run_cli(capsys, "download", "https://example.com/v")
+    assert code == cli.EXIT_SUCCESS, err
+    assert "[yoink] Completed: /tmp/out.mp4" in out
+
+    code, out, err = run_cli(capsys, "--json", "download", "https://example.com/v")
+    assert code == cli.EXIT_SUCCESS, err
+    events = [json.loads(line) for line in out.splitlines() if line.strip()]
+    done = next(event for event in events if event["event"] == "done")
+    assert done["path"] == "/tmp/out.mp4"
+    assert done["status"] == "done"
