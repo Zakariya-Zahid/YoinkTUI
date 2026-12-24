@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -95,7 +96,7 @@ def test_cookies_file_is_passed_to_ytdlp(tmp_path: Path) -> None:
     cookies = tmp_path / "cookies.txt"
     cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
     path = tmp_path / "config.toml"
-    path.write_text(f'[network]\ncookies_file = "{cookies}"\n', encoding="utf-8")
+    path.write_text(f"[network]\ncookies_file = {json.dumps(str(cookies))}\n", encoding="utf-8")
 
     config = load_config(path, env={})
     assert config.cookies_file == cookies
@@ -106,7 +107,9 @@ def test_cookies_path_in_browser_field_is_migrated(tmp_path: Path) -> None:
     cookies = tmp_path / "cookies.txt"
     cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
     path = tmp_path / "config.toml"
-    path.write_text(f'[network]\ncookies_from_browser = "{cookies}"\n', encoding="utf-8")
+    path.write_text(
+        f"[network]\ncookies_from_browser = {json.dumps(str(cookies))}\n", encoding="utf-8"
+    )
 
     config = load_config(path, env={})
     assert config.cookies_from_browser is None

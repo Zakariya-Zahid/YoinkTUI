@@ -510,6 +510,7 @@ class RemoteEngineClient(EngineClient):
         *,
         config: AppConfig | None = None,
         timeout: float = 300.0,
+        connect_timeout: float | None = None,
         client_id: str = "sdk",
         logger: logging.Logger | None = None,
     ) -> None:
@@ -517,6 +518,7 @@ class RemoteEngineClient(EngineClient):
         self.config = config or load_config()
         self.socket_path = default_socket_path(self.config, socket_path)
         self.timeout = timeout
+        self.connect_timeout = connect_timeout
         self.client_id = client_id
         self._stream: Any = None
         self._reader: threading.Thread | None = None
@@ -535,9 +537,12 @@ class RemoteEngineClient(EngineClient):
             if self._started and not self._closed:
                 return self._hello
         self._ensure_event_thread()
+        connect_timeout = (
+            min(5.0, self.timeout) if self.connect_timeout is None else self.connect_timeout
+        )
         try:
-            stream = connect_stream(self.socket_path, timeout=min(5.0, self.timeout))
-        except ConnectionError as exc:
+            stream = connect_stream(self.socket_path, timeout=connect_timeout)
+        except (ConnectionError, OSError) as exc:
             raise EngineError(
                 f"Yoink daemon is not running at {self.socket_path}",
                 code="daemon_unavailable",

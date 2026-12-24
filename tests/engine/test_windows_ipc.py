@@ -8,7 +8,7 @@ import uuid
 from typing import Any
 
 import pytest
-from conftest import make_config, make_download, make_service
+from engine_test_helpers import make_config, make_download, make_service
 from yoink_engine.client import RemoteEngineClient
 from yoink_engine.daemon import EngineDaemon
 from yoink_engine.ipc import (

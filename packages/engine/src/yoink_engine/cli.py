@@ -392,6 +392,7 @@ def _open_one_shot_client(args: argparse.Namespace, config: AppConfig) -> Engine
         socket_path=getattr(args, "socket", None),
         config=config,
         timeout=300.0,
+        connect_timeout=1.0,
         client_id="yoink-cli",
     )
     try:

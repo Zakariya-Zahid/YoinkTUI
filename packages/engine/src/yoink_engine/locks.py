@@ -25,6 +25,12 @@ if sys.platform == "win32":  # pragma: no cover - platform-specific
 else:
     import fcntl
 
+# Holder metadata lives in the first ``_LOCK_OFFSET`` bytes.  On Windows the
+# byte-range lock is placed at ``_LOCK_OFFSET`` so mandatory locks never block
+# another handle from reading the holder metadata.
+_LOCK_OFFSET = 4096
+_O_BINARY = getattr(os, "O_BINARY", 0)
+
 
 class StoreLocked(EngineError):
     """Raised when another live engine already owns the data stores."""
@@ -55,11 +61,21 @@ def default_lock_path() -> Path:
 
 
 def _read_holder(path: Path) -> dict[str, Any]:
+    fd: int | None = None
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, UnicodeError):
+        fd = os.open(path, os.O_RDONLY | _O_BINARY)
+        raw = os.read(fd, _LOCK_OFFSET)
+    except OSError:
         return {}
-    return raw if isinstance(raw, dict) else {}
+    finally:
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+    try:
+        parsed = json.loads(raw.rstrip(b"\x00 \t\r\n").decode("utf-8"))
+    except (ValueError, UnicodeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 class StoreLock:
@@ -79,12 +95,14 @@ class StoreLock:
         if self._fd is not None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
-        if sys.platform == "win32" and os.fstat(fd).st_size == 0:  # pragma: no cover - Windows-only
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT | _O_BINARY, 0o600)
+        if sys.platform == "win32":  # pragma: no cover - Windows-only
             # msvcrt.locking() locks a byte range that must exist in the file.
-            with contextlib.suppress(OSError):
-                os.write(fd, b"\0")
-                os.lseek(fd, 0, os.SEEK_SET)
+            try:
+                self._ensure_lock_byte(fd)
+            except OSError:
+                os.close(fd)
+                raise
         try:
             self._try_lock(fd)
         except OSError:
@@ -98,9 +116,16 @@ class StoreLock:
             "version": 1,
         }
         with contextlib.suppress(OSError):
-            os.ftruncate(fd, 0)
-            os.lseek(fd, 0, os.SEEK_SET)
-            os.write(fd, json.dumps(self.holder).encode("utf-8"))
+            payload = json.dumps(self.holder).encode("utf-8")
+            if sys.platform == "win32":  # pragma: no cover - Windows-only
+                # Keep the locked byte intact and fixed-size so a second
+                # handle can read metadata without touching _LOCK_OFFSET.
+                os.lseek(fd, 0, os.SEEK_SET)
+                os.write(fd, payload.ljust(_LOCK_OFFSET, b" "))
+            else:
+                os.ftruncate(fd, 0)
+                os.lseek(fd, 0, os.SEEK_SET)
+                os.write(fd, payload)
             os.fsync(fd)
         with contextlib.suppress(OSError):
             os.chmod(self.path, 0o600)
@@ -123,9 +148,18 @@ class StoreLock:
         self.release()
 
     @staticmethod
+    def _ensure_lock_byte(fd: int) -> None:
+        """Make sure the byte-range lock offset exists on Windows."""
+        if sys.platform != "win32":  # pragma: no cover - Windows-only
+            return
+        if os.fstat(fd).st_size <= _LOCK_OFFSET:
+            os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
+            os.write(fd, b"\0")
+
+    @staticmethod
     def _try_lock(fd: int) -> None:
         if sys.platform == "win32":  # pragma: no cover - Windows-only
-            os.lseek(fd, 0, os.SEEK_SET)
+            os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
         else:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -133,7 +167,7 @@ class StoreLock:
     @staticmethod
     def _unlock(fd: int) -> None:
         if sys.platform == "win32":  # pragma: no cover - Windows-only
-            os.lseek(fd, 0, os.SEEK_SET)
+            os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
             fcntl.flock(fd, fcntl.LOCK_UN)
@@ -149,17 +183,23 @@ def engine_lock_is_held(path: Path | None = None) -> bool:
     if not target.exists():
         return False
     try:
-        fd = os.open(target, os.O_RDWR)
+        fd = os.open(target, os.O_RDWR | _O_BINARY)
     except OSError:
         return False
     try:
-        StoreLock._try_lock(fd)
-    except OSError:
-        return True
-    else:
-        with contextlib.suppress(OSError):
-            StoreLock._unlock(fd)
-        return False
+        if sys.platform == "win32":  # pragma: no cover - Windows-only
+            try:
+                StoreLock._ensure_lock_byte(fd)
+            except OSError:
+                return False
+        try:
+            StoreLock._try_lock(fd)
+        except OSError:
+            return True
+        else:
+            with contextlib.suppress(OSError):
+                StoreLock._unlock(fd)
+            return False
     finally:
         with contextlib.suppress(OSError):
             os.close(fd)

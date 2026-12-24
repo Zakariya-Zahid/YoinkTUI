@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from conftest import make_config, make_download, make_media_info, seed_legacy_stores
+from engine_test_helpers import make_config, make_download, make_media_info, seed_legacy_stores
 from yoink_engine import __version__
 from yoink_engine.errors import DownloadError, EngineError, ErrorReason
 from yoink_engine.library import LibraryStore

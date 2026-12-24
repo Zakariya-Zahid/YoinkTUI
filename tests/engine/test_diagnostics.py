@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import make_config
+from engine_test_helpers import make_config
 from yoink_engine.config import AppConfig, load_config
 from yoink_engine.diagnostics import (
     collect_doctor,
@@ -21,6 +21,7 @@ from yoink_engine.diagnostics import (
     default_bundle_path,
     render_doctor,
 )
+from yoink_engine.ipc import default_socket_path
 from yoink_engine.library import LibraryStore
 from yoink_engine.log import (
     REDACTED,
@@ -423,6 +424,7 @@ def test_collect_doctor_fields_and_redaction(tmp_path: Path) -> None:
         download_dir=tmp_path / "downloads",
     )
     socket = tmp_path / "missing.sock"
+    endpoint = default_socket_path(config, socket)
     report = collect_doctor(
         tmp_path / "config.toml",
         socket_path=socket,
@@ -443,7 +445,7 @@ def test_collect_doctor_fields_and_redaction(tmp_path: Path) -> None:
     assert "toolsecret" not in json.dumps(report)
     assert report["paths"]["config_file"] == str(tmp_path / "config.toml")
     assert report["paths"]["config_exists"] is False
-    assert report["paths"]["socket"] == str(socket)
+    assert report["paths"]["socket"] == endpoint
     assert report["paths"]["support_bundle"] == "yoink --support-bundle"
     assert report["paths"]["log_file"].endswith(os.path.join("logs", "yoink.log"))
     assert report["logging"] == {
@@ -458,7 +460,7 @@ def test_collect_doctor_fields_and_redaction(tmp_path: Path) -> None:
     assert report["cookies"] == {"configured": True, "source": "browser"}
     assert report["warnings"] == ["minor warning token=[redacted]"]
     assert "proxysecret" not in json.dumps(report)
-    assert report["daemon"]["socket"] == str(socket)
+    assert report["daemon"]["socket"] == endpoint
     assert report["daemon"]["running"] is False
     if os.name != "nt":
         assert report["daemon"]["detail"] == "socket not found"
@@ -469,15 +471,17 @@ def test_collect_doctor_fields_and_redaction(tmp_path: Path) -> None:
 
 def test_render_doctor_variants(tmp_path: Path) -> None:
     socket = tmp_path / "missing.sock"
+    config = make_config(
+        tmp_path,
+        cookies_from_browser="firefox",
+        warnings=["watch out token=warnsecret"],
+        download_dir=tmp_path / "downloads",
+    )
+    endpoint = default_socket_path(config, socket)
     ok_report = collect_doctor(
         tmp_path / "config.toml",
         socket_path=socket,
-        config=make_config(
-            tmp_path,
-            cookies_from_browser="firefox",
-            warnings=["watch out token=warnsecret"],
-            download_dir=tmp_path / "downloads",
-        ),
+        config=config,
         dependency_report=_dep_report(ok=True),
     )
     text = render_doctor(ok_report)
@@ -489,7 +493,7 @@ def test_render_doctor_variants(tmp_path: Path) -> None:
     assert "✓ ffmpeg: 6.1 (/usr/bin/ffmpeg)" in text
     assert "✓ download dir is writable" in text
     assert "✓ cookies from browser configured" in text
-    assert f"daemon: not running at {socket}" in text
+    assert f"daemon: not running at {endpoint}" in text
     assert "log file:" in text
     assert "support bundle: yoink --support-bundle" in text
     assert "terminal: TERM=" in text
@@ -499,12 +503,12 @@ def test_render_doctor_variants(tmp_path: Path) -> None:
 
     running = dict(ok_report)
     running["daemon"] = {
-        "socket": str(socket),
+        "socket": endpoint,
         "running": True,
         "status": {"daemon": {"pid": 4242}},
     }
     running_text = render_doctor(running)
-    assert f"✓ daemon running (pid 4242) at {socket}" in running_text
+    assert f"✓ daemon running (pid 4242) at {endpoint}" in running_text
 
     file_report = dict(ok_report)
     file_report["cookies"] = {"configured": True, "source": "file"}

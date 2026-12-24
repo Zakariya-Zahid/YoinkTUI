@@ -78,6 +78,7 @@ def _daemon_status(config: AppConfig, socket_path: str | Path | None = None) -> 
             socket_path=endpoint,
             config=config,
             timeout=1.0,
+            connect_timeout=0.25,
             client_id="doctor",
         )
         try:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,7 @@ def test_print_config_with_cookies_file(
 
     assert main(["--print-config", "--cookies", str(cookies)]) == 0
     output = capsys.readouterr().out
-    assert f'cookies_file = "{cookies}"' in output
+    assert f"cookies_file = {json.dumps(str(cookies))}" in output
 
 
 def test_print_config_with_impersonate(
@@ -86,7 +87,7 @@ def test_doctor_reports_success(
     monkeypatch.setattr("yoinktui.__main__.check_dependencies", lambda: report)
     config = tmp_path / "config.toml"
     download_dir = tmp_path / "downloads"
-    config.write_text(f'[download]\ndir = "{download_dir}"\n', encoding="utf-8")
+    config.write_text(f"[download]\ndir = {json.dumps(str(download_dir))}\n", encoding="utf-8")
 
     assert main(["--config", str(config), "--doctor"]) == 0
     output = capsys.readouterr().out

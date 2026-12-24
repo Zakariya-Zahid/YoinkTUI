@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -12,7 +13,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from conftest import make_config, make_media_info, seed_legacy_stores
+from engine_test_helpers import make_config, make_media_info, seed_legacy_stores
 from yoink_engine import process
 from yoink_engine.config import ConfigError
 from yoink_engine.daemon import ClientSession
@@ -103,7 +104,7 @@ def test_legacy_print_config_and_doctor_compatibility(
     cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
     assert legacy_main(["--print-config", "--cookies", str(cookies)]) == 0
     output = capsys.readouterr().out
-    assert f'cookies_file = "{cookies}"' in output
+    assert f"cookies_file = {json.dumps(str(cookies))}" in output
 
     from yoinktui.backend.ytdlp import DependencyReport, DependencyStatus
 
@@ -116,7 +117,8 @@ def test_legacy_print_config_and_doctor_compatibility(
     monkeypatch.setattr("yoinktui.__main__.check_dependencies", lambda: report)
     config = tmp_path / "config.toml"
     config.write_text(
-        f'[download]\ndir = "{tmp_path / "downloads"}"\n[network]\ncookies_file = "{cookies}"\n',
+        f"[download]\ndir = {json.dumps(str(tmp_path / 'downloads'))}\n"
+        f"[network]\ncookies_file = {json.dumps(str(cookies))}\n",
         encoding="utf-8",
     )
     assert legacy_main(["--config", str(config), "--doctor"]) == 0

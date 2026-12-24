@@ -566,6 +566,9 @@ if sys.platform == "win32":  # pragma: no cover - exercised on Windows CI
             return handle
 
         def accept(self, timeout: float = 0.5) -> Stream | None:
+            # ConnectNamedPipe blocks in this synchronous transport.  The
+            # daemon's shutdown path cancels it through ``close()``, which also
+            # owns and closes any handle that is still pending.
             with self._lock:
                 if self._closed:
                     return None
@@ -576,21 +579,23 @@ if sys.platform == "win32":  # pragma: no cover - exercised on Windows CI
                         return None
                 handle = self._pending_handle
             ok = _kernel32.ConnectNamedPipe(handle, None)
-            if not ok:
-                error = ctypes.get_last_error()
-                if error not in (ERROR_PIPE_CONNECTED, 5):  # 5 = ERROR_ACCESS_DENIED after close
-                    with self._lock:
-                        if self._pending_handle == handle:
-                            self._pending_handle = None
-                    with contextlib.suppress(Exception):
-                        _kernel32.CloseHandle(handle)
-                    return None
+            error = 0 if ok else ctypes.get_last_error()
             with self._lock:
-                self._pending_handle = None
-                if self._closed:
-                    with contextlib.suppress(Exception):
-                        _kernel32.CloseHandle(handle)
-                    return None
+                owns_handle = self._pending_handle == handle
+                if owns_handle:
+                    self._pending_handle = None
+                closed = self._closed
+            if not owns_handle:
+                # close() already cancelled and closed this pending handle.
+                return None
+            if not ok and error not in (ERROR_PIPE_CONNECTED, 5):
+                with contextlib.suppress(Exception):
+                    _kernel32.CloseHandle(handle)
+                return None
+            if closed:
+                with contextlib.suppress(Exception):
+                    _kernel32.CloseHandle(handle)
+                return None
             return WinPipeStream(handle)
 
         def close(self) -> None:
@@ -635,7 +640,9 @@ if sys.platform == "win32":  # pragma: no cover - exercised on Windows CI
                 continue
             if error in (ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY):
                 raise ConnectionError(f"Yoink daemon is not listening on {name}")
-            raise OSError(error, f"Could not connect to named pipe {name}")
+            raise ConnectionError(
+                f"Could not connect to Yoink engine at {name} (Windows error {error})"
+            )
 
 
 # ---------------------------------------------------------------------------

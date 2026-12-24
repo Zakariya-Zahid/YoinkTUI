@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import make_config, make_media_info
+from engine_test_helpers import make_config, make_media_info
 from yoink_engine.hooks import HookResult, expand_command, run_hooks, schedule_hooks
 from yoink_engine.queue import QueueStore
 from yoink_engine.service import EngineService
